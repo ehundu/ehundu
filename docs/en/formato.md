@@ -66,7 +66,9 @@ Rules:
   error that names the file.
 
 **Closed:** folder names in Spanish. The documentation is in Spanish, like the
-format (decision 140).
+format. There are translations of part of it into English, but they are a
+courtesy: they are not promised and, if they differ from the original, the
+original prevails (decision 140).
 
 ---
 

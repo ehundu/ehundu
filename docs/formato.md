@@ -63,7 +63,9 @@ Reglas:
   nombra el fichero.
 
 **Cerrado:** nombres de carpeta en español. La documentación está en español,
-como el formato (decisión 140).
+como el formato. Hay traducciones al inglés de parte de ella, pero son una
+cortesía: no se prometen y, si difieren del original, manda el original
+(decisión 140).
 
 ---
 

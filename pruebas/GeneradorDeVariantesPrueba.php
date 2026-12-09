@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ehundu\Pruebas;
 
+use Ehundu\Avisos;
 use Ehundu\ErrorDeProyecto;
 use Ehundu\GeneradorDeVariantes;
 use Ehundu\Imagenes;
@@ -465,6 +466,130 @@ final class GeneradorDeVariantesPrueba extends TestCase
 
         self::assertSame([], $informe->avisos);
         self::assertSame([480, 320], $this->medidas('img/fotos/negocio-a-480.webp'));
+    }
+
+    #[Test]
+    public function generarDeHaceSoloLasVariantesDeUnaImagenYDaSusRutas(): void
+    {
+        $this->crearFichero('publico/img/a.jpg', ImagenGd::jpeg(1000, 500));
+        $this->crearFichero('publico/img/b.jpg', ImagenGd::jpeg(1000, 500));
+
+        $generadas = $this->abrir("imagenes:\n  anchos: [480, 960]\n  formatos: [webp, jpg]\n")->generarDe('img/a.jpg');
+
+        self::assertSame(['img/a-480.webp', 'img/a-960.webp', 'img/a-480.jpg', 'img/a-960.jpg'], $generadas);
+        self::assertSame([480, 240], $this->medidas('img/a-480.webp'));
+        self::assertFileDoesNotExist($this->carpetaTemporal() . '/publico/img/b-480.webp');
+    }
+
+    #[Test]
+    public function generarDeNoRehaceLoQueYaExisteSalvoConForzar(): void
+    {
+        $this->crearFichero('publico/img/a.jpg', ImagenGd::jpeg(1000, 500));
+        $generador = $this->abrir();
+
+        self::assertSame(['img/a-480.webp', 'img/a-960.webp'], $generador->generarDe('img/a.jpg'));
+        self::assertSame([], $generador->generarDe('img/a.jpg'));
+        self::assertSame(['img/a-480.webp', 'img/a-960.webp'], $generador->generarDe('img/a.jpg', forzar: true));
+    }
+
+    #[Test]
+    public function generarDeAplicaLosRecortesDelSitio(): void
+    {
+        $this->crearFichero('publico/img/fotos/negocio-a.jpg', ImagenGd::jpeg(1000, 1000));
+        $this->crearFichero('publico/img/fotos/otra.jpg', ImagenGd::jpeg(1000, 1000));
+
+        $generador = $this->abrir("imagenes:\n  anchos: [480]\n  recortes:\n    - donde: \"img/fotos/negocio-*\"\n      proporcion: 3:2\n");
+
+        self::assertSame(['img/fotos/negocio-a-480.webp'], $generador->generarDe('img/fotos/negocio-a.jpg'));
+        self::assertSame(['img/fotos/otra-480.webp'], $generador->generarDe('img/fotos/otra.jpg'));
+        self::assertSame([480, 320], $this->medidas('img/fotos/negocio-a-480.webp'));
+        self::assertSame([480, 480], $this->medidas('img/fotos/otra-480.webp'));
+    }
+
+    #[Test]
+    public function generarDeAdmiteLaRutaConBarraInicialOInvertida(): void
+    {
+        $this->crearFichero('publico/img/a.jpg', ImagenGd::jpeg(1000, 500));
+        $generador = $this->abrir();
+
+        self::assertSame(['img/a-480.webp', 'img/a-960.webp'], $generador->generarDe('/img\\a.jpg'));
+    }
+
+    #[Test]
+    public function generarDeNoHaceNadaSiElSitioNoDeclaraImagenes(): void
+    {
+        $this->crearFichero('publico/img/a.jpg', ImagenGd::jpeg(1000, 500));
+
+        $generador = $this->abrir('');
+
+        self::assertSame([], $generador->generarDe('img/a.jpg'));
+        self::assertSame([], $generador->generarDe('img/no-existe.jpg'));
+        self::assertSame(['a.jpg'], $this->ficherosDe('publico/img'));
+    }
+
+    #[Test]
+    public function generarDeDejaPasarLoQueNoTieneVariantes(): void
+    {
+        $this->crearFichero('publico/img/logo.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+        $this->crearFichero('publico/img/a-480.webp', 'ya es una variante');
+        $generador = $this->abrir();
+
+        self::assertSame([], $generador->generarDe('img/logo.svg'));
+        self::assertSame([], $generador->generarDe('img/a-480.webp'));
+        self::assertSame(['a-480.webp', 'logo.svg'], $this->ficherosDe('publico/img'));
+    }
+
+    #[Test]
+    public function generarDeAvisaDeUnaImagenDanadaYNoEscribeNada(): void
+    {
+        $this->crearFichero('publico/img/rota.jpg', 'esto no es un JPEG');
+        $avisos = new Avisos();
+
+        self::assertSame([], $this->abrir("imagenes:\n  anchos: [480]\n", $avisos)->generarDe('img/rota.jpg'));
+
+        self::assertCount(1, $avisos->todos());
+        self::assertStringContainsString('no es una imagen JPEG, PNG o WebP', $avisos->todos()[0]->mensaje);
+        self::assertSame(['rota.jpg'], $this->ficherosDe('publico/img'));
+    }
+
+    #[Test]
+    public function generarDeLanzaErrorSiLaRutaSaleDePublicoOLaImagenNoExiste(): void
+    {
+        $generador = $this->abrir();
+
+        foreach (['../sitio.yml', 'img/../../sitio.yml', ''] as $ruta) {
+            try {
+                $generador->generarDe($ruta);
+                self::fail("«{$ruta}» tendría que haber lanzado un error");
+            } catch (ErrorDeProyecto $error) {
+                self::assertStringContainsString('dentro de publico/', $error->getMessage());
+            }
+        }
+
+        $this->expectException(ErrorDeProyecto::class);
+        $this->expectExceptionMessage('No existe la imagen: publico/img/no-existe.jpg');
+        $generador->generarDe('img/no-existe.jpg');
+    }
+
+    /**
+     * Abre el generador sobre el sitio de la prueba, con esta sección `imagenes` en su `sitio.yml`.
+     */
+    private function abrir(string $imagenes = "imagenes:\n  anchos: [480, 960]\n", ?Avisos $avisos = null): GeneradorDeVariantes
+    {
+        $this->crearFichero('sitio.yml', "nombre: Prueba\nurl: https://ejemplo.com\n{$imagenes}");
+
+        return GeneradorDeVariantes::abrir(Proyecto::abrir($this->carpetaTemporal()), $avisos);
+    }
+
+    /**
+     * @return list<string> los ficheros de una carpeta del proyecto, por orden, sin subcarpetas
+     */
+    private function ficherosDe(string $carpeta): array
+    {
+        $nombres = array_values(array_diff(scandir($this->carpetaTemporal() . "/{$carpeta}") ?: [], ['.', '..']));
+        sort($nombres);
+
+        return $nombres;
     }
 
     /**

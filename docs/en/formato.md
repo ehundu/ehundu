@@ -1604,6 +1604,10 @@ GD cannot write, the command stops with an error that says so and writes nothing
 Once the command has finished, `compilar` finds all the variants without warning about
 any of them.
 
+A program that receives images and cannot run the command (a web editor on hosting
+that does not execute programs) does the same for a single image from the library:
+`GeneradorDeVariantes::generarDe` ([`biblioteca.md`](biblioteca.md), decision 155).
+
 ---
 
 ## 10. Output

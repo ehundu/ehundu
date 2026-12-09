@@ -1594,6 +1594,11 @@ cada fichero que falta, y generar a medias sería peor.
 Terminada la orden, `compilar` encuentra todas las variantes sin avisar de
 ninguna.
 
+Un programa que recibe imágenes y no puede lanzar la orden (un editor web en un
+alojamiento sin ejecución de programas) hace lo mismo con una sola imagen desde
+la biblioteca: `GeneradorDeVariantes::generarDe` ([`biblioteca.md`](biblioteca.md),
+decisión 155).
+
 ---
 
 ## 10. Salida
@@ -3327,3 +3332,27 @@ si hace falta, la anterior lleva una nota entre paréntesis.
     cambiar el original: hace falta `--forzar`. La calidad sigue fija, porque
     nadie la ha pedido (153). Es crecer (§12, regla 5): sin `recortes` nada
     cambia, y la clave no choca con ningún campo ni nombre reservado.
+155. **Cerrada.** La biblioteca promete `GeneradorDeVariantes::abrir` y
+    `GeneradorDeVariantes::generarDe`: las variantes de una sola imagen de
+    `publico/`, las que declara la sección `imagenes` de `sitio.yml` con sus
+    `recortes` (§9.2, `biblioteca.md`). Salió de que el editor (§11.6) trata cada
+    imagen que sube el cliente pero no genera variantes, y de que no puede
+    lanzar `ehundu imagenes`, porque corre en un alojamiento donde no se pueden
+    ejecutar programas, y la orden es una envoltura de la biblioteca (§12, regla
+    2). La decisión 153 dejó la clase como interna y prometió solo la orden; esta
+    promete una llamada de la clase, y no el resto. Da la lista de los ficheros que ha escrito, relativos a `publico/`,
+    para que el editor los guarde y los suba con la imagen, y no rehace los que
+    existen salvo con `forzar`. A diferencia de la orden, que se detiene si el
+    sitio no declara `imagenes`, la llamada devuelve una lista vacía: el editor la
+    llama con cada imagen y no tiene por qué saber si el sitio quiere variantes.
+    Lo mismo vale para lo que no tiene variantes (un SVG, un GIF) y para una
+    imagen que ya es una variante. Lo que sí es un error, como en la orden, es que
+    falte GD o no sepa escribir un formato que el sitio pide, y que la ruta no sea
+    una imagen de `publico/`; una imagen dañada se avisa y se salta. Se descartó
+    una llamada que trate la subida entera (límites, giro, reducción de la imagen
+    original, variantes): metería en el contrato la política de cada editor
+    (mensajes al cliente, tamaños máximos) por un único consumidor. Tampoco se
+    promete una llamada que dé los nombres de las variantes de una imagen para
+    borrarlas o esconderlas: el nombre es una regla del formato (§9.2) y el
+    editor puede aplicarla, y si varios la necesitan se añadirá. Es crecer (§12,
+    regla 5): quien no la llama no cambia en nada.

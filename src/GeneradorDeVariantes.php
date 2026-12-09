@@ -12,7 +12,7 @@ namespace Ehundu;
  * No es parte del build: `compilar` no la llama. Necesita la extensión GD, que el resto del motor no
  * exige, y por eso lo primero que mira es si GD sabe escribir cada formato que pide el sitio.
  *
- * @internal
+ * De la clase se promete `abrir` y `generarDe` (decisión 155, docs/biblioteca.md); lo demás es interno.
  */
 final class GeneradorDeVariantes
 {
@@ -32,6 +32,9 @@ final class GeneradorDeVariantes
 
     private readonly Avisos $avisos;
 
+    /**
+     * @internal
+     */
     public function __construct(
         private readonly Proyecto $proyecto,
         private readonly Imagenes $imagenes,
@@ -55,6 +58,64 @@ final class GeneradorDeVariantes
     }
 
     /**
+     * Genera las variantes de una sola imagen de `publico/`, las que declara la sección `imagenes` de
+     * `sitio.yml` (con sus `recortes`), y da los ficheros que ha escrito, relativos a `publico/`. Es lo que
+     * necesita un programa que recibe una imagen nueva (un editor web) y no puede lanzar `ehundu imagenes`.
+     *
+     * No rehace las variantes que ya existen, salvo con `$forzar`; si la imagen se ha cambiado por otra del
+     * mismo nombre, hay que forzarlo. Da una lista vacía, sin error, si el sitio no declara `imagenes`, si la
+     * imagen no es un JPEG, un PNG ni un WebP (un SVG, un GIF) o si ya es una variante de otra. Una imagen
+     * dañada o demasiado grande, o una variante que no se puede escribir, se avisa y se salta, como en la orden.
+     *
+     * @param string $imagen la imagen, relativa a `publico/` (`img/fotos/negocio-a.jpg`)
+     * @param bool   $forzar rehacer también las variantes que ya existen
+     *
+     * @return list<string> las variantes escritas, relativas a `publico/`
+     *
+     * @throws ErrorDeProyecto si la ruta no es una de `publico/` o la imagen no existe, y, si el sitio declara
+     *                         `imagenes`, si falta GD o no sabe escribir un formato
+     */
+    public function generarDe(string $imagen, bool $forzar = false): array
+    {
+        if (!$this->imagenes->activa()) {
+            return [];
+        }
+
+        $relativa = trim(str_replace('\\', '/', $imagen), '/');
+
+        if (!Variantes::rutaValida($relativa)) {
+            throw new ErrorDeProyecto("La imagen tiene que estar dentro de publico/: {$imagen}");
+        }
+
+        $fichero = $this->proyecto->ruta(Proyecto::PUBLICO, $relativa);
+
+        if (!is_file($fichero)) {
+            throw new ErrorDeProyecto("No existe la imagen: publico/{$relativa}");
+        }
+
+        $extension = strtolower(pathinfo($relativa, PATHINFO_EXTENSION));
+
+        if (!in_array($extension, self::ENTRADAS, true)) {
+            return [];
+        }
+
+        $tronco = substr($relativa, 0, -(strlen($extension) + 1));
+
+        if ($this->esUnaVariante($tronco, $extension)) {
+            return [];
+        }
+
+        $this->comprobarQueSePuede();
+
+        $generadas = [];
+        $this->tratar(Proyecto::PUBLICO . '/' . $relativa, $tronco, $forzar, $generadas, null);
+
+        return $generadas;
+    }
+
+    /**
+     * @internal
+     *
      * @param bool                        $forzar     rehacer también las variantes que ya existen
      * @param string|null                 $originales carpeta del proyecto, fuera de `publico/`, con su estructura
      * @param (\Closure(string): void)|null $alGenerar recibe cada fichero que se escribe, relativo a `publico/`

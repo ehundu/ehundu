@@ -200,6 +200,30 @@ vuelven a lanzar, después de guardar el manifiesto, lo que lance un `Destino` q
 no es de Ehundu. Cualquier otra excepción (un `\TypeError`, por ejemplo) es un fallo del
 motor y sale tal cual.
 
+### Generar las variantes de una imagen
+
+Lo que hace `ehundu imagenes` ([`formato.md`](formato.md), §9.2, decisión 155) con
+una sola imagen y sin lanzar la orden: lo necesita un editor web que recibe una
+foto y no puede ejecutar un programa.
+
+- **`GeneradorDeVariantes`**: `GeneradorDeVariantes::abrir(Proyecto $proyecto, ?Avisos $avisos = null)`
+  lee la sección `imagenes` de `sitio.yml`, con sus `recortes`, y lanza
+  `ErrorDeProyecto` si el fichero no se puede leer; `generarDe(string $imagen, bool $forzar = false): array`
+  genera las variantes de una imagen de `publico/` y da una lista con las que ha
+  escrito, relativas a `publico/` y sin un orden prometido, para que quien llama las
+  guarde, las añada a un commit o las suba. `$imagen` es su ruta relativa a
+  `publico/` (`img/fotos/negocio-a.jpg`). No rehace las variantes que ya
+  existen, salvo con `$forzar`: una imagen sustituida por otra del mismo nombre
+  se genera con `forzar: true`. Da una lista vacía, sin error, si el sitio no declara
+  `imagenes`, si la imagen no es un JPEG, un PNG ni un WebP (un SVG, un GIF) o si ya es
+  una variante de otra. Lanza `ErrorDeProyecto` si la ruta no es una de `publico/` o
+  la imagen no existe y, en un sitio que declara `imagenes`, si falta la extensión
+  GD o la de este PHP no sabe escribir uno de los formatos. Una imagen dañada o
+  demasiado grande, o una variante que no se puede escribir, se avisa a los `Avisos`
+  que se dieron a `abrir` y se salta, como en la orden. La calidad y el recorte son
+  los de la orden. De la clase no se promete nada más (ni `generar`, que es lo que
+  llama la orden), ni `InformeDeVariantes`.
+
 ### Desplegar
 
 `Desplegador` hace lo que `ehundu desplegar` ([`despliegue.md`](despliegue.md));

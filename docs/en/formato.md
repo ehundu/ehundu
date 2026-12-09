@@ -284,13 +284,16 @@ page, and this key removes it:
 
     generador: no
 
-- **Where.** In every page that the engine writes and that has a `</head>`
-  (case-insensitive), in the first one. The tag goes right before it, on its own
-  line and with the indentation of `</head>` plus two spaces; if `</head>` is
-  not at the start of its line, the tag goes attached to it. What has no
-  `</head>` does not change: a fragment, a `.txt`, an XML, a page with
-  `plantilla: false` that is not a document. A page's PDF, the sitemap and the
-  feed do not change either.
+- **Where.** In every page that the engine writes as an HTML file (its URL ends
+  in `/`, `.html` or `.htm`) and that has a `</head>` (case-insensitive), in the
+  first one. The tag goes right before it, on its own line and with the
+  indentation of `</head>` plus two spaces; if `</head>` is not at the start of
+  its line, the tag goes attached to it. What has no `</head>` does not change: a
+  fragment, a page with `plantilla: false` that is not a document. What is not
+  an HTML file does not change either, even if its text contains a `</head>`
+  (the index of a search in `.json`, an `llms-full.txt` with template examples):
+  a `.json`, a `.txt`, an XML, a fragment with no URL. A page's PDF, the sitemap
+  and the feed do not change either.
 - **If the template already puts it.** A page that already has a `<meta>` tag
   with `name="generator"` is not touched: the template rules.
 - **No version.** The content is always `Ehundu`. With the version, every

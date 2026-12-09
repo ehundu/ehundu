@@ -212,6 +212,58 @@ final class GeneradorPrueba extends TestCase
         }
     }
 
+    /**
+     * Una salida que no es HTML no se marca aunque su texto lleve un `</head>`: el índice de una búsqueda o un
+     * `llms-full.txt` con ejemplos de plantillas quedarían alterados (decisión 156). Las de la URL que acaba en
+     * `/`, `.html` o `.htm` sí, en cualquier combinación de mayúsculas.
+     */
+    #[Test]
+    public function soloSeMarcaLoQueEscribeUnFicheroHtmlAunqueOtraSalidaLleveCierreDeCabecera(): void
+    {
+        $this->crearSitio("nombre: Prueba\nurl: https://ejemplo.com\n");
+        $ejemplo = "<!doctype html>\n<head>\n<title>x</title>\n</head>\n";
+        $this->crearFichero('contenido/indice.twig', "---\nurl: /indice.json\nplantilla: false\n---\n{\"ejemplo\": \"<head><title>x</title></head>\"}\n");
+        $this->crearFichero('contenido/todo.twig', "---\nurl: /todo.txt\nplantilla: false\n---\nUn ejemplo:\n\n{$ejemplo}\n");
+        $this->crearFichero('contenido/mapa.twig', "---\nurl: /mapa.xml\nplantilla: false\n---\n<lista>{$ejemplo}</lista>\n");
+        $this->crearFichero('contenido/uno.twig', "---\nurl: /uno.html\nplantilla: false\n---\n{$ejemplo}");
+        $this->crearFichero('contenido/dos.twig', "---\nurl: /dos.HTM\nplantilla: false\n---\n{$ejemplo}");
+        $this->crearFichero('contenido/tres.twig', "---\nurl: /tres/\nplantilla: false\n---\n{$ejemplo}");
+
+        $construccion = $this->construir();
+
+        foreach (['indice.json', 'todo.txt', 'mapa.xml'] as $fichero) {
+            self::assertArrayHasKey($fichero, $construccion->escritos);
+            self::assertStringNotContainsString('generator', $construccion->escritos[$fichero], $fichero);
+        }
+
+        self::assertSame(1, substr_count($construccion->escritos['uno.html'], self::ETIQUETA));
+        self::assertSame(1, substr_count($construccion->escritos['dos.HTM'], self::ETIQUETA));
+        self::assertSame(1, substr_count($construccion->escritos['tres/index.html'], self::ETIQUETA));
+        self::assertSame(1, substr_count($construccion->escritos['index.html'], self::ETIQUETA));
+    }
+
+    #[Test]
+    #[DataProvider('urlsDeSalida')]
+    public function esDeUnaPaginaHtmlSegunElFicheroQueEscribe(string|false $url, bool $esperado): void
+    {
+        self::assertSame($esperado, Generador::esDeUnaPaginaHtml($url));
+    }
+
+    public static function urlsDeSalida(): iterable
+    {
+        yield 'la portada' => ['/', true];
+        yield 'una carpeta' => ['/blog/uno/', true];
+        yield 'html' => ['/404.html', true];
+        yield 'htm' => ['/viejo.htm', true];
+        yield 'mayúsculas' => ['/VIEJO.HTML', true];
+        yield 'json' => ['/buscar.json', false];
+        yield 'txt' => ['/llms.txt', false];
+        yield 'xml' => ['/mapa.xml', false];
+        yield 'php' => ['/contacto.php', false];
+        yield 'sin extensión ni barra' => ['/humans', false];
+        yield 'un fragmento, sin URL' => [false, false];
+    }
+
     #[Test]
     public function seMarcanLasPaginasDeTodosLosIdiomas(): void
     {

@@ -279,13 +279,16 @@ HTML, y esta clave la quita:
 
     generador: no
 
-- **Dónde.** En cada página que escribe el motor y que tiene un `</head>`
-  (sin distinguir mayúsculas), en el primero. La etiqueta va justo antes, en su
-  propia línea y con la sangría de `</head>` más dos espacios; si `</head>` no
-  está al principio de su línea, va pegada a él. Lo que no tiene `</head>` no
-  cambia: un fragmento, un `.txt`, un XML, una página con `plantilla: false`
-  que no es un documento. Tampoco cambian el PDF de una página, el sitemap ni
-  el feed.
+- **Dónde.** En cada página que escribe el motor como un fichero HTML (su URL
+  acaba en `/`, `.html` o `.htm`) y que tiene un `</head>` (sin distinguir
+  mayúsculas), en el primero. La etiqueta va justo antes, en su propia línea y
+  con la sangría de `</head>` más dos espacios; si `</head>` no está al
+  principio de su línea, va pegada a él. Lo que no tiene `</head>` no cambia: un
+  fragmento, una página con `plantilla: false` que no es un documento. Lo que
+  no es un fichero HTML tampoco, aunque su texto lleve un `</head>` (el índice
+  de una búsqueda en `.json`, un `llms-full.txt` con ejemplos de plantillas):
+  un `.json`, un `.txt`, un XML, un fragmento sin URL. Tampoco cambian el PDF
+  de una página, el sitemap ni el feed.
 - **Si la plantilla ya la pone.** Una página que ya tiene una etiqueta `<meta>`
   con `name="generator"` no se toca: manda la plantilla.
 - **Sin versión.** El contenido es siempre `Ehundu`. Con la versión, cada
@@ -3356,3 +3359,23 @@ si hace falta, la anterior lleva una nota entre paréntesis.
     borrarlas o esconderlas: el nombre es una regla del formato (§9.2) y el
     editor puede aplicarla, y si varios la necesitan se añadirá. Es crecer (§12,
     regla 5): quien no la llama no cambia en nada.
+156. **Cerrada.** La etiqueta `generator` (§2, decisión 127) solo se añade a lo
+    que el motor escribe como un fichero HTML: una URL que acaba en `/`, `.html`
+    o `.htm`. Antes bastaba con que la salida tuviera un `</head>`, y una página
+    que no es HTML pero lo lleva en su texto (el índice de una búsqueda en
+    `.json` con un ejemplo de plantilla, o un `llms-full.txt` que reúne
+    documentación) recibía la etiqueta dentro de una cadena: el JSON dejaba de
+    serlo. Salió de hacer la búsqueda de la web de Ehundu, que lo evitó partiendo
+    el `</head>` de sus ejemplos. El criterio es el del nombre del fichero que
+    escribe el motor, el mismo que ya usa el sitemap para decidir qué es una
+    página (con `.htm` además), y no el contenido, porque lo que parece un
+    documento no lo es siempre ni lo que no lo parece deja de serlo: una página
+    HTML sin `<!doctype` perdería la etiqueta por una heurística que habría que
+    explicar. Se descartaron dejarlo y anotarlo, que mantiene la trampa para
+    quien genere JSON o texto con ejemplos de HTML, y una clave por página para
+    quitarla, que es un rodeo y no el arreglo. Cuesta que una página HTML con
+    otra extensión (`url: /contacto.php`) deje de llevarla, y que se pone a mano
+    si hace falta. Es una corrección de comportamiento dentro de la versión 1:
+    cambia la salida de quien tuviera ese fallo, y de ningún sitio de los de
+    prueba, ninguno de los cuales escribía una salida que no es HTML con un
+    `</head>` en su texto.

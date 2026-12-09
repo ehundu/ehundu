@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ehundu\Plantillas;
 
+use Ehundu\Url;
+
 /**
  * La etiqueta que marca una página como hecha con Ehundu (formato §2, clave
  * `generador`): `<meta name="generator" content="Ehundu">` justo antes del
@@ -17,6 +19,18 @@ namespace Ehundu\Plantillas;
 final class Generador
 {
     public const string ETIQUETA = '<meta name="generator" content="Ehundu">';
+
+    /**
+     * Si el fichero que escribe una página con esta URL es HTML: el nombre del
+     * fichero de salida acaba en `.html` o `.htm` (una URL que acaba en `/` da
+     * `index.html`). Lo que no lo es (un `.json`, un `.txt`, un `.xml`, un
+     * fragmento sin URL) no se marca aunque en su texto haya un `</head>`
+     * (decisión 156).
+     */
+    public static function esDeUnaPaginaHtml(string|false $url): bool
+    {
+        return $url !== false && preg_match('~\.html?$~i', Url::fichero($url)) === 1;
+    }
 
     /**
      * El HTML con la etiqueta añadida. Queda igual si no tiene `</head>` (un

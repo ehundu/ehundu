@@ -127,7 +127,7 @@ final class Maquetador
 
             ['html' => $html, 'paquetes' => $paquetes] = $this->recursos->insertar($html, ['css' => $actual->css, 'js' => $actual->js]);
 
-            if ($this->lectura->sitio->generador) {
+            if ($this->lectura->sitio->generador && Generador::esDeUnaPaginaHtml($pagina->url)) {
                 $html = Generador::marcar($html);
             }
         } finally {

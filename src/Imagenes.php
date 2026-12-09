@@ -7,10 +7,11 @@ namespace Ehundu;
 /**
  * La sección `imagenes` de `sitio.yml` (formato §2): los anchos y los formatos
  * en que otra herramienta deja las variantes de cada imagen de `publico/`, y el
- * `sizes` que llevan las del atajo `imagen` y las figuras del Markdown (§7.3, §8).
+ * `sizes` que llevan las del atajo `imagen` y las figuras del Markdown (§7.3, §8),
+ * y las reglas de `recortes`, que solo lee `ehundu imagenes` (§9.2).
  *
- * El motor no genera ninguna variante: las busca (`Variantes`). Sin la sección,
- * o sin ningún ancho válido, las imágenes salen como siempre.
+ * El motor no genera ninguna variante al compilar: las busca (`Variantes`). Sin la
+ * sección, o sin ningún ancho válido, las imágenes salen como siempre.
  *
  * @internal
  */
@@ -30,17 +31,21 @@ final readonly class Imagenes
 
     public const array FORMATOS_POR_DEFECTO = ['webp'];
 
-    private const array CAMPOS = ['anchos', 'formatos', 'sizes'];
+    private const array CAMPOS = ['anchos', 'formatos', 'sizes', 'recortes'];
+
+    private const array CAMPOS_DE_UN_RECORTE = ['donde', 'proporcion'];
 
     /**
-     * @param list<int>    $anchos   los anchos pedidos, de menor a mayor; vacío si no hay sección o no vale
-     * @param list<string> $formatos de más a menos preferido; el último es el de reserva
-     * @param string       $sizes    el de las imágenes del atajo y de las figuras si no dicen otro
+     * @param list<int>     $anchos   los anchos pedidos, de menor a mayor; vacío si no hay sección o no vale
+     * @param list<string>  $formatos de más a menos preferido; el último es el de reserva
+     * @param string        $sizes    el de las imágenes del atajo y de las figuras si no dicen otro
+     * @param list<Recorte> $recortes las reglas de recorte de `ehundu imagenes`, en el orden en que se escribieron
      */
     public function __construct(
         public array $anchos = [],
         public array $formatos = self::FORMATOS_POR_DEFECTO,
         public string $sizes = self::SIZES_POR_DEFECTO,
+        public array $recortes = [],
     ) {
     }
 
@@ -50,6 +55,21 @@ final readonly class Imagenes
     public function activa(): bool
     {
         return $this->anchos !== [];
+    }
+
+    /**
+     * La regla de recorte que toca a una imagen: la primera que encaja con su tronco (su ruta sin la
+     * extensión, relativa a `publico/`), o null si no la toca ninguna.
+     */
+    public function recorteDe(string $tronco): ?Recorte
+    {
+        foreach ($this->recortes as $recorte) {
+            if ($recorte->coincide($tronco)) {
+                return $recorte;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -75,7 +95,7 @@ final readonly class Imagenes
         $fichero = Proyecto::SITIO;
 
         if (!is_array($valor) || ($valor !== [] && array_is_list($valor))) {
-            $avisos->registrar('«imagenes» tiene que ser un mapa con «anchos», «formatos» y «sizes»; se ignora', $fichero, $linea);
+            $avisos->registrar('«imagenes» tiene que ser un mapa con «anchos», «formatos», «sizes» y «recortes»; se ignora', $fichero, $linea);
 
             return new self();
         }
@@ -96,7 +116,116 @@ final readonly class Imagenes
             $anchos,
             self::leerFormatos($valor['formatos'] ?? null, $linea, $avisos),
             self::leerSizes($valor['sizes'] ?? null, $linea, $avisos),
+            self::leerRecortes($valor['recortes'] ?? null, $linea, $avisos),
         );
+    }
+
+    /**
+     * Las reglas de `recortes`. Una regla que no vale se avisa y se ignora; las demás siguen valiendo.
+     *
+     * @return list<Recorte>
+     */
+    private static function leerRecortes(mixed $valor, ?int $linea, Avisos $avisos): array
+    {
+        if ($valor === null) {
+            return [];
+        }
+
+        $fichero = Proyecto::SITIO;
+
+        if (!is_array($valor) || !array_is_list($valor)) {
+            $avisos->registrar('«imagenes»: «recortes» tiene que ser una lista de reglas, cada una con «donde» y «proporcion»; se ignora', $fichero, $linea);
+
+            return [];
+        }
+
+        $recortes = [];
+
+        foreach ($valor as $posicion => $regla) {
+            $cual = 'la regla ' . ($posicion + 1) . ' de «recortes»';
+
+            if (!is_array($regla) || $regla === [] || array_is_list($regla)) {
+                $avisos->registrar("«imagenes»: {$cual} tiene que ser un mapa con «donde» y «proporcion»; se ignora", $fichero, $linea);
+
+                continue;
+            }
+
+            foreach (array_keys($regla) as $campo) {
+                if (!in_array($campo, self::CAMPOS_DE_UN_RECORTE, true)) {
+                    $avisos->registrar("«imagenes»: {$cual} no admite «{$campo}»; se ignora", $fichero, $linea);
+                }
+            }
+
+            $donde = self::leerDonde($regla['donde'] ?? null, $cual, $linea, $avisos);
+            $proporcion = self::leerProporcion($regla['proporcion'] ?? null, $cual, $linea, $avisos);
+
+            if ($donde !== null && $proporcion !== null) {
+                $recortes[] = new Recorte($donde, $proporcion[0], $proporcion[1]);
+            }
+        }
+
+        return $recortes;
+    }
+
+    /**
+     * El patrón de una regla, sin la barra inicial; null, con su aviso, si no vale.
+     */
+    private static function leerDonde(mixed $valor, string $cual, ?int $linea, Avisos $avisos): ?string
+    {
+        $fichero = Proyecto::SITIO;
+
+        if ($valor === null) {
+            $avisos->registrar("«imagenes»: {$cual} necesita «donde», el patrón de las imágenes que recorta (por ejemplo img/fotos/negocio-*); se ignora la regla", $fichero, $linea);
+
+            return null;
+        }
+
+        $patron = is_string($valor) ? ltrim(trim($valor), '/') : '';
+
+        if ($patron === '') {
+            $avisos->registrar("«imagenes»: «donde» de {$cual} tiene que ser un texto con el patrón de las imágenes que recorta; se ignora la regla", $fichero, $linea);
+
+            return null;
+        }
+
+        if (str_contains($patron, '\\')) {
+            $avisos->registrar("«imagenes»: «donde» de {$cual} se escribe con barras normales (/), no con «\\»; se ignora la regla", $fichero, $linea);
+
+            return null;
+        }
+
+        if (preg_match('/\.(?:jpe?g|png|webp|gif|avif|svg)$/i', $patron) === 1) {
+            $avisos->registrar("«imagenes»: «donde» de {$cual} se escribe sin la extensión, porque se compara con la ruta sin ella (por ejemplo img/fotos/negocio-*); se ignora la regla", $fichero, $linea);
+
+            return null;
+        }
+
+        return $patron;
+    }
+
+    /**
+     * La proporción `ancho:alto` de una regla; null, con su aviso, si no vale.
+     *
+     * @return array{int, int}|null
+     */
+    private static function leerProporcion(mixed $valor, string $cual, ?int $linea, Avisos $avisos): ?array
+    {
+        $fichero = Proyecto::SITIO;
+
+        if ($valor === null) {
+            $avisos->registrar("«imagenes»: {$cual} necesita «proporcion», con la forma ancho:alto (por ejemplo 3:2); se ignora la regla", $fichero, $linea);
+
+            return null;
+        }
+
+        if (is_string($valor) && preg_match('/^(\d{1,5})\s*:\s*(\d{1,5})$/', trim($valor), $partes) === 1 && (int) $partes[1] > 0 && (int) $partes[2] > 0) {
+            return [(int) $partes[1], (int) $partes[2]];
+        }
+
+        $texto = is_scalar($valor) ? (string) $valor : get_debug_type($valor);
+        $avisos->registrar("«imagenes»: «proporcion» de {$cual} se escribe ancho:alto, con dos enteros mayores que cero (por ejemplo 3:2), y no «{$texto}»; se ignora la regla", $fichero, $linea);
+
+        return null;
     }
 
     /**

@@ -227,6 +227,9 @@ format), in `publico/`, and `ehundu imagenes` (§9.2) generates them.
       anchos: [480, 960, 1600]
       formatos: [avif, webp]
       sizes: "(min-width: 60rem) 50rem, 100vw"
+      recortes:
+        - donde: "img/fotos/negocio-*"
+          proporcion: 3:2
 
 Without it, images come out without `srcset`. With it:
 
@@ -245,6 +248,21 @@ Without it, images come out without `srcset`. With it:
 - `sizes` is the value of `sizes` carried by the images of the `imagen`
   shortcode and by Markdown figures when they do not say another. By default,
   `100vw`, which never asks for less image than is needed.
+- `recortes` (“crops”) is a list of rules that `ehundu imagenes` (§9.2) applies
+  when it generates the variants, so that some images come out with an aspect
+  ratio other than their own. The build does not look at it: `variantes()` reads
+  the real size of each file. Each rule is a map with two keys, both required.
+  `donde` (“where”) is a pattern over the stem of the image (its path without
+  the extension, relative to `publico/`; a leading slash is ignored):
+  `img/fotos/negocio-*` matches `img/fotos/negocio-panaderia.jpg`. In it, `*`
+  stands for any stretch of a name, without slashes, and `**` for any stretch,
+  slashes included; everything else is literal. `proporcion` (“aspect ratio”) is
+  written `ancho:alto` (“width:height”), with two integers greater than zero, as
+  in the `video` shortcode (§8.2). The first rule that matches wins, and an image
+  that matches none is not cropped. A rule that is not valid (without one of the
+  keys, with a `donde` that ends in the extension of an image, with a
+  `proporcion` that is not `ancho:alto`) is warned about and ignored, and so is a
+  key that is neither of the two.
 
 The stem of an image is its path without the extension: that of `img/foto.jpg` is
 `img/foto`, and its variants are `img/foto-480.avif`, `img/foto-480.webp`,
@@ -1549,7 +1567,20 @@ GD cannot write, the command stops with an error that says so and writes nothing
   section: from `img/foto.jpg`, `img/foto-480.avif`, `img/foto-480.webp`,
   `img/foto-960.avif`… It never enlarges: if the original is narrower than a width,
   the file for that width comes out with the original's width (§2). It only scales
-  down: it does not crop or change the aspect ratio.
+  down: it does not change the aspect ratio, except that of the images that match
+  a rule of `recortes` (“crops”).
+- **The crop.** If the stem of the image matches a rule of `recortes` (§2), before
+  scaling it down it is cropped to the largest rectangle of that aspect ratio that
+  fits in it, centred and as it is seen, once rotated according to the camera: the
+  strips at the top and bottom, or at the sides, are left out. All the variants of
+  that image come out with the same aspect ratio, to within one pixel because of
+  rounding. The number in the name is still the width that was asked for, and not
+  enlarging is counted on the already cropped image: if the crop is narrower than a
+  width, the file comes out with the width of the crop. An image that already has
+  that aspect ratio comes out as if there were no rule. There is no point of
+  interest to choose: it is always cropped to the centre. With `--originales`, the
+  pattern is compared with the path inside that folder, which repeats that of
+  `publico/`.
 - **What it does to the image.** It rotates it according to the orientation that the
   camera recorded and copies no data other than the pixels: neither the location of a
   phone photo nor the colour profile (almost always sRGB). Transparency is kept in AVIF,
@@ -1558,7 +1589,7 @@ GD cannot write, the command stops with an error that says so and writes nothing
   lossless and with the greatest compression.
 - **What already exists is not redone.** A variant that is in `publico/` is left as it
   is, whatever its date; `--forzar` (“force”) redoes them all, for example after changing the
-  original image. It is not decided by dates because in a Git clone all of them have the
+  original image or a rule of `recortes`. It is not decided by dates because in a Git clone all of them have the
   same one.
 - **`--originales=carpeta`** reads the images from a folder of the project, outside
   `publico/` and `salida/`, that repeats the structure of `publico/`: from
@@ -1874,8 +1905,8 @@ instead of having to understand all of 1.x (decision 139).
 
 Component catalogue with parameters and queries, style tokens per site,
 processors over the already generated HTML, steps after the build, and search.
-Of images, what remains is cropping to a proportion and configurable quality
-(decision 153). The engine touches up the already laid-out HTML in two cases, and
+Of images, what remains is configurable quality (decisions 153 and 154) and, of
+cropping, a point of interest other than the centre. The engine touches up the already laid-out HTML in two cases, and
 only those: the `generator` tag (§2, decision 127) and the full addresses of the
 feed entries (§10.2). The PDF of a page (§10.3) is not a processor over the
 already generated HTML: it is one more output of the page, with its own template,

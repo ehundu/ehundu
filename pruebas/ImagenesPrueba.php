@@ -126,9 +126,122 @@ final class ImagenesPrueba extends TestCase
 
         self::assertFalse($imagenes->activa());
         self::assertSame(
-            ['sitio.yml:7: «imagenes» tiene que ser un mapa con «anchos», «formatos» y «sizes»; se ignora'],
+            ['sitio.yml:7: «imagenes» tiene que ser un mapa con «anchos», «formatos», «sizes» y «recortes»; se ignora'],
             $this->avisos(),
         );
+    }
+
+    #[Test]
+    public function sinRecortesNingunaImagenSeRecorta(): void
+    {
+        $imagenes = Imagenes::leer(['anchos' => [480]], 3, $this->avisos);
+
+        self::assertSame([], $imagenes->recortes);
+        self::assertNull($imagenes->recorteDe('img/foto'));
+        self::assertSame([], $this->avisos());
+    }
+
+    #[Test]
+    public function seLeenLosRecortesEnOrdenYGanaLaPrimeraQueEncaja(): void
+    {
+        $imagenes = Imagenes::leer(
+            ['anchos' => [480], 'recortes' => [
+                ['donde' => 'img/fotos/negocio-*', 'proporcion' => '3:2'],
+                ['donde' => '/img/**', 'proporcion' => ' 1 : 1 '],
+            ]],
+            3,
+            $this->avisos,
+        );
+
+        self::assertCount(2, $imagenes->recortes);
+        self::assertSame('img/**', $imagenes->recortes[1]->donde);
+        self::assertSame([], $this->avisos());
+
+        $negocio = $imagenes->recorteDe('img/fotos/negocio-panaderia');
+        self::assertNotNull($negocio);
+        self::assertSame([3, 2], [$negocio->ancho, $negocio->alto]);
+
+        $otra = $imagenes->recorteDe('img/cabeceras/portada');
+        self::assertNotNull($otra);
+        self::assertSame([1, 1], [$otra->ancho, $otra->alto]);
+
+        self::assertNull($imagenes->recorteDe('logo'));
+    }
+
+    #[Test]
+    public function unaReglaQueNoValeSeAvisaYSeIgnoranLasDemasSiguenValiendo(): void
+    {
+        $imagenes = Imagenes::leer(
+            ['anchos' => [480], 'recortes' => [
+                ['donde' => 'img/a-*', 'proporcion' => '3:2'],
+                'img/otra',
+                ['donde' => 'img/b.jpg', 'proporcion' => '3:2'],
+                ['donde' => 'img/c-*'],
+                ['proporcion' => '1:1'],
+                ['donde' => 'img/d-*', 'proporcion' => 1.5],
+                ['donde' => 'img/e-*', 'proporcion' => '0:2'],
+                ['donde' => 'img\\f', 'proporcion' => '1:1'],
+                ['donde' => 'img/g-*', 'proporcion' => '4:3', 'otro' => 1],
+                ['donde' => '/', 'proporcion' => '1:1'],
+            ]],
+            6,
+            $this->avisos,
+        );
+
+        self::assertSame(['img/a-*', 'img/g-*'], array_map(static fn ($recorte) => $recorte->donde, $imagenes->recortes));
+        self::assertSame([
+            'sitio.yml:6: «imagenes»: la regla 2 de «recortes» tiene que ser un mapa con «donde» y «proporcion»; se ignora',
+            'sitio.yml:6: «imagenes»: «donde» de la regla 3 de «recortes» se escribe sin la extensión, porque se compara con la ruta sin ella (por ejemplo img/fotos/negocio-*); se ignora la regla',
+            'sitio.yml:6: «imagenes»: la regla 4 de «recortes» necesita «proporcion», con la forma ancho:alto (por ejemplo 3:2); se ignora la regla',
+            'sitio.yml:6: «imagenes»: la regla 5 de «recortes» necesita «donde», el patrón de las imágenes que recorta (por ejemplo img/fotos/negocio-*); se ignora la regla',
+            'sitio.yml:6: «imagenes»: «proporcion» de la regla 6 de «recortes» se escribe ancho:alto, con dos enteros mayores que cero (por ejemplo 3:2), y no «1.5»; se ignora la regla',
+            'sitio.yml:6: «imagenes»: «proporcion» de la regla 7 de «recortes» se escribe ancho:alto, con dos enteros mayores que cero (por ejemplo 3:2), y no «0:2»; se ignora la regla',
+            'sitio.yml:6: «imagenes»: «donde» de la regla 8 de «recortes» se escribe con barras normales (/), no con «\»; se ignora la regla',
+            'sitio.yml:6: «imagenes»: la regla 9 de «recortes» no admite «otro»; se ignora',
+            'sitio.yml:6: «imagenes»: «donde» de la regla 10 de «recortes» tiene que ser un texto con el patrón de las imágenes que recorta; se ignora la regla',
+        ], $this->avisos());
+    }
+
+    #[Test]
+    public function unosRecortesQueNoSonUnaListaSeIgnoranYLaSeccionSigueValiendo(): void
+    {
+        foreach (['3:2', ['donde' => 'img/*', 'proporcion' => '3:2']] as $valor) {
+            $avisos = new Avisos();
+            $imagenes = Imagenes::leer(['anchos' => [480], 'recortes' => $valor], 8, $avisos);
+
+            self::assertTrue($imagenes->activa());
+            self::assertSame([], $imagenes->recortes);
+            self::assertSame(
+                ['sitio.yml:8: «imagenes»: «recortes» tiene que ser una lista de reglas, cada una con «donde» y «proporcion»; se ignora'],
+                array_map(strval(...), $avisos->todos()),
+            );
+        }
+    }
+
+    #[Test]
+    public function sinAnchosLosRecortesSeIgnoranConLaSeccion(): void
+    {
+        $imagenes = Imagenes::leer(['recortes' => [['donde' => 'img/*', 'proporcion' => '3:2']]], 4, $this->avisos);
+
+        self::assertFalse($imagenes->activa());
+        self::assertSame([], $imagenes->recortes);
+    }
+
+    #[Test]
+    public function elLectorLeeLosRecortesDeSitioYmlTalComoSeEscribenEnElContrato(): void
+    {
+        $this->crearFichero(
+            'sitio.yml',
+            "nombre: Prueba\nurl: https://ejemplo.com\nimagenes:\n  anchos: [480, 960]\n  recortes:\n    - donde: \"img/fotos/negocio-*\"\n      proporcion: 3:2\n",
+        );
+
+        $avisos = new Avisos();
+        $sitio = (new Lector())->leerSitio(Proyecto::abrir($this->carpetaTemporal()), $avisos);
+
+        self::assertSame([], $avisos->todos());
+        self::assertCount(1, $sitio->imagenes->recortes);
+        self::assertSame('img/fotos/negocio-*', $sitio->imagenes->recortes[0]->donde);
+        self::assertSame([3, 2], [$sitio->imagenes->recortes[0]->ancho, $sitio->imagenes->recortes[0]->alto]);
     }
 
     #[Test]

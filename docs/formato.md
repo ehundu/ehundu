@@ -224,6 +224,9 @@ busca, con el nombre `<tronco>-<ancho>.<formato>`, en `publico/`, y
       anchos: [480, 960, 1600]
       formatos: [avif, webp]
       sizes: "(min-width: 60rem) 50rem, 100vw"
+      recortes:
+        - donde: "img/fotos/negocio-*"
+          proporcion: 3:2
 
 Sin ella, las imágenes salen sin `srcset`. Con ella:
 
@@ -242,6 +245,20 @@ Sin ella, las imágenes salen sin `srcset`. Con ella:
 - `sizes` es el valor de `sizes` que llevan las imágenes del atajo `imagen` y
   las figuras del Markdown cuando no dicen otro. Por defecto, `100vw`, que
   nunca pide menos imagen de la que hace falta.
+- `recortes` es una lista de reglas que `ehundu imagenes` (§9.2) aplica al
+  generar las variantes, para que algunas imágenes salgan con otra proporción
+  que la suya. El build no la mira: `variantes()` lee el tamaño real de cada
+  fichero. Cada regla es un mapa con dos claves, las dos obligatorias. `donde`
+  es un patrón sobre el tronco de la imagen (su ruta sin la extensión, relativa
+  a `publico/`, y una barra inicial se ignora): `img/fotos/negocio-*` encaja
+  con `img/fotos/negocio-panaderia.jpg`. En él, `*` vale por cualquier tramo de
+  un nombre, sin barras, y `**`, por cualquier tramo, también con barras; todo
+  lo demás es literal. `proporcion` se escribe `ancho:alto`, con dos enteros
+  mayores que cero, como en el atajo `video` (§8.2). Gana la primera regla que
+  encaja, y una imagen que no encaja con ninguna no se recorta. Una regla que
+  no vale (sin una de las claves, con un `donde` que acaba en la extensión de
+  una imagen, con una `proporcion` que no es `ancho:alto`) se avisa y se
+  ignora, y una clave que no es de las dos se avisa y se ignora.
 
 El tronco de una imagen es su ruta sin la extensión: el de `img/foto.jpg` es
 `img/foto`, y sus variantes son `img/foto-480.avif`, `img/foto-480.webp`,
@@ -1539,7 +1556,20 @@ cada fichero que falta, y generar a medias sería peor.
   sección: de `img/foto.jpg`, `img/foto-480.avif`, `img/foto-480.webp`,
   `img/foto-960.avif`… Nunca amplía: si el original es más estrecho que un ancho,
   el fichero de ese ancho sale con el ancho del original (§2). Solo reduce: no
-  recorta ni cambia la proporción.
+  cambia la proporción, salvo la de las imágenes que encajan con una regla de
+  `recortes`.
+- **El recorte.** Si el tronco de la imagen encaja con una regla de `recortes`
+  (§2), antes de reducirla se recorta al mayor rectángulo de esa proporción que
+  cabe en ella, centrado y tal como se ve, ya girada según la cámara: sobran
+  las franjas de arriba y de abajo, o las de los lados. Todas las variantes de
+  esa imagen salen con la misma proporción, con un píxel de diferencia a lo
+  sumo por el redondeo. El número del nombre sigue siendo el ancho que se pidió,
+  y lo de no ampliar se cuenta sobre la imagen ya recortada: si el recorte es
+  más estrecho que un ancho, el fichero sale con el ancho del recorte. Una
+  imagen que ya tiene esa proporción sale como si no hubiera regla. No hay
+  punto de interés que elegir: se recorta siempre al centro. Con
+  `--originales`, el patrón se compara con la ruta dentro de esa carpeta, que
+  repite la de `publico/`.
 - **Lo que le hace a la imagen.** La gira según la orientación que anotó la
   cámara y no copia ningún dato más que los píxeles: ni la ubicación de una foto
   de móvil ni el perfil de color (casi siempre sRGB). La transparencia se conserva
@@ -1548,8 +1578,8 @@ cada fichero que falta, y generar a medias sería peor.
   PNG, sin pérdida y con la mayor compresión.
 - **Lo que ya existe no se rehace.** Una variante que está en `publico/` se deja
   como está, sea cual sea su fecha; `--forzar` las rehace todas, por ejemplo tras
-  cambiar la imagen original. No se decide por fechas porque en un clon de Git
-  todas valen lo mismo.
+  cambiar la imagen original o una regla de `recortes`. No se decide por fechas
+  porque en un clon de Git todas valen lo mismo.
 - **`--originales=carpeta`** lee las imágenes de una carpeta del proyecto, fuera
   de `publico/` y de `salida/`, que repite la estructura de `publico/`: de
   `originales/img/foto.png` salen `publico/img/foto-480.webp`… Sirve para no
@@ -1863,8 +1893,8 @@ vez de tener que entender todos los 1.x (decisión 139).
 
 Catálogo de componentes con parámetros y consultas, tokens de estilo por sitio,
 procesadores sobre el HTML ya generado, pasos posteriores al build y búsqueda.
-De las imágenes quedan el recorte a una proporción y la calidad configurable
-(decisión 153). El motor retoca el HTML ya
+De las imágenes queda la calidad configurable (decisiones 153 y 154), y del
+recorte, el punto de interés que no sea el centro. El motor retoca el HTML ya
 maquetado en dos casos, y solo en esos: la etiqueta `generator` (§2, decisión
 127) y las direcciones completas de las entradas del feed (§10.2). El PDF de una
 página (§10.3) no
@@ -3275,3 +3305,25 @@ si hace falta, la anterior lleva una nota entre paréntesis.
     (§12, regla 5): un sitio que no la ejecuta no cambia en nada, y `imagenes` no
     choca con ningún campo ni nombre reservado. La clase que lo hace es interna;
     lo que se promete es la orden y su resultado.
+154. **Cerrada.** `recortes`, una clave nueva de la sección `imagenes` de
+    `sitio.yml` (§2), con reglas que `ehundu imagenes` aplica para recortar una
+    imagen a una proporción antes de reducirla (§9.2). Salió de que un sitio de
+    prueba recortaba a 3:2 las fotos de las tarjetas con un programa suyo, antes
+    de llamar a la orden, y dejaba el resto a la orden: era el caso que la
+    decisión 153 había dejado para después. Cada regla lleva un patrón sobre el
+    tronco de la imagen y una proporción `ancho:alto`, como la del atajo `video`;
+    gana la primera que encaja. Se compara con el tronco, y no con el fichero,
+    para que valga igual con `--originales`. Se recorta al centro el mayor
+    rectángulo que cabe, ya girada la imagen, y lo de no ampliar se cuenta sobre
+    el recorte. Se descartó una proporción para todo el sitio, que no sirve si
+    las tarjetas se recortan y las cabeceras no; un fichero de datos con una
+    entrada por imagen, que es más trabajo por foto y pone en `datos/` algo que
+    solo lee la orden; y un fichero junto a cada imagen, porque `publico/` se
+    copia tal cual y acabaría en `salida/`. No hay punto de interés: un `foco`
+    en la regla, o un fichero por imagen, podrán llegar después sin romper nada.
+    El build no cambia: `variantes()` ya lee el tamaño real de cada fichero, y
+    el `srcset`, el ancho y el alto de la etiqueta salen de las variantes
+    recortadas. Cambiar una regla no rehace las variantes que ya existen, como
+    cambiar el original: hace falta `--forzar`. La calidad sigue fija, porque
+    nadie la ha pedido (153). Es crecer (§12, regla 5): sin `recortes` nada
+    cambia, y la clave no choca con ningún campo ni nombre reservado.

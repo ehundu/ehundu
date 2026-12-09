@@ -11,6 +11,7 @@ use Ehundu\InformeDeVariantes;
 use Ehundu\Proyecto;
 use Ehundu\Pruebas\Apoyo\CarpetaTemporal;
 use Ehundu\Pruebas\Apoyo\ImagenGd;
+use Ehundu\Recorte;
 use Ehundu\Variantes;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -332,13 +333,148 @@ final class GeneradorDeVariantesPrueba extends TestCase
         self::assertSame(['img/foto-480.webp', 'img/foto-960.webp'], $escritos);
     }
 
-    /**
-     * @param list<int>    $anchos
-     * @param list<string> $formatos
-     */
-    private function generar(array $anchos, array $formatos, bool $forzar = false, ?string $originales = null): InformeDeVariantes
+    #[Test]
+    public function recortaAlCentroALaProporcionDeLaReglaAntesDeReducir(): void
     {
-        return (new GeneradorDeVariantes(Proyecto::abrir($this->carpetaTemporal()), new Imagenes($anchos, $formatos)))
+        $this->crearFichero('publico/img/negocio-a.jpg', ImagenGd::jpeg(1000, 1000));
+
+        $informe = $this->generar([480, 960, 1600], ['webp'], recortes: [new Recorte('img/negocio-*', 3, 2)]);
+
+        self::assertSame([], $informe->avisos);
+        self::assertSame([480, 320], $this->medidas('img/negocio-a-480.webp'));
+        self::assertSame([960, 640], $this->medidas('img/negocio-a-960.webp'));
+        // El recorte, de 1000 por 667, es más estrecho que 1600: no se amplía
+        self::assertSame([1000, 667], $this->medidas('img/negocio-a-1600.webp'));
+
+        // Sobran el mismo trozo arriba y abajo: la imagen es un degradado de arriba abajo, y el recorte
+        // empieza hacia el 17 % de su altura y acaba hacia el 83 %
+        $recortada = imagecreatefromwebp($this->carpetaTemporal() . '/publico/img/negocio-a-480.webp');
+        self::assertNotFalse($recortada);
+        self::assertEqualsWithDelta(42, (imagecolorat($recortada, 240, 1) >> 16) & 0xFF, 12);
+        self::assertEqualsWithDelta(212, (imagecolorat($recortada, 240, 318) >> 16) & 0xFF, 12);
+    }
+
+    #[Test]
+    public function unaImagenQueNoEncajaConNingunaReglaNoSeRecorta(): void
+    {
+        $this->crearFichero('publico/img/negocio-a.jpg', ImagenGd::jpeg(1000, 1000));
+        $this->crearFichero('publico/img/foto.jpg', ImagenGd::jpeg(1000, 1000));
+
+        $this->generar([480], ['webp'], recortes: [new Recorte('img/negocio-*', 3, 2)]);
+
+        self::assertSame([480, 320], $this->medidas('img/negocio-a-480.webp'));
+        self::assertSame([480, 480], $this->medidas('img/foto-480.webp'));
+    }
+
+    #[Test]
+    public function ganaLaPrimeraReglaQueEncaja(): void
+    {
+        $this->crearFichero('publico/img/negocio-a.jpg', ImagenGd::jpeg(1000, 500));
+        $this->crearFichero('publico/img/otra.jpg', ImagenGd::jpeg(1000, 500));
+
+        $this->generar([480], ['webp'], recortes: [new Recorte('img/negocio-*', 2, 1), new Recorte('img/**', 1, 1)]);
+
+        self::assertSame([480, 240], $this->medidas('img/negocio-a-480.webp'));
+        self::assertSame([480, 480], $this->medidas('img/otra-480.webp'));
+    }
+
+    #[Test]
+    public function elRecorteSeHaceSobreLaImagenYaGiradaPorLaCamara(): void
+    {
+        // 1200 por 800 con la orientación 6: tal como se ve, es de 800 por 1200
+        $this->crearFichero('publico/img/vertical.jpg', ImagenGd::jpeg(1200, 800, 6));
+
+        $this->generar([480, 1600], ['webp'], recortes: [new Recorte('img/*', 3, 2)]);
+
+        // Se recorta a 3:2 apaisado, de 800 por 533, y la variante sale girada
+        self::assertSame([480, 320], $this->medidas('img/vertical-480.webp'));
+        self::assertSame([800, 533], $this->medidas('img/vertical-1600.webp'));
+    }
+
+    #[Test]
+    public function unaImagenQueYaTieneLaProporcionSaleComoSinRegla(): void
+    {
+        $this->crearFichero('publico/img/ajustada.jpg', ImagenGd::jpeg(900, 600));
+
+        $this->generar([480, 1600], ['webp'], recortes: [new Recorte('img/*', 3, 2)]);
+
+        self::assertSame([480, 320], $this->medidas('img/ajustada-480.webp'));
+        self::assertSame([900, 600], $this->medidas('img/ajustada-1600.webp'));
+    }
+
+    #[Test]
+    public function lasVariantesRecortadasLasEncuentraVariantesConSuTamanoReal(): void
+    {
+        $this->crearFichero('publico/img/negocio-a.jpg', ImagenGd::jpeg(1000, 1000));
+        $imagenes = new Imagenes([480, 960, 1600], ['webp'], '100vw', [new Recorte('img/negocio-*', 3, 2)]);
+
+        (new GeneradorDeVariantes(Proyecto::abrir($this->carpetaTemporal()), $imagenes))->generar();
+
+        $avisos = [];
+        $variantes = (new Variantes(Proyecto::abrir($this->carpetaTemporal()), $imagenes, static fn (string $ruta) => null))
+            ->buscar('img/negocio-a', static function (string $aviso) use (&$avisos): void {
+                $avisos[] = $aviso;
+            });
+
+        self::assertNotNull($variantes);
+        self::assertSame([], $avisos);
+        self::assertSame('/img/negocio-a-480.webp 480w, /img/negocio-a-960.webp 960w, /img/negocio-a-1600.webp 1000w', $variantes['srcset']);
+        self::assertSame([1000, 667], [$variantes['ancho'], $variantes['alto']]);
+    }
+
+    #[Test]
+    public function conOriginalesLaReglaSeCompararaConLaRutaDentroDeLaCarpeta(): void
+    {
+        $this->crearFichero('originales/img/negocio-b.png', ImagenGd::png(1000, 1000));
+        $this->crearFichero('originales/img/foto.png', ImagenGd::png(1000, 1000));
+
+        $this->generar([480], ['webp'], originales: 'originales', recortes: [new Recorte('img/negocio-*', 3, 2)]);
+
+        self::assertSame([480, 320], $this->medidas('img/negocio-b-480.webp'));
+        self::assertSame([480, 480], $this->medidas('img/foto-480.webp'));
+    }
+
+    #[Test]
+    public function cambiarUnaReglaNoRehaceLoQueYaExisteSalvoConForzar(): void
+    {
+        $this->crearFichero('publico/img/negocio-a.jpg', ImagenGd::jpeg(1000, 1000));
+        $recortes = [new Recorte('img/negocio-*', 3, 2)];
+
+        $this->generar([480], ['webp']);
+        self::assertSame([480, 480], $this->medidas('img/negocio-a-480.webp'));
+
+        $informe = $this->generar([480], ['webp'], recortes: $recortes);
+        self::assertSame([], $informe->generadas);
+        self::assertSame([480, 480], $this->medidas('img/negocio-a-480.webp'));
+
+        $informe = $this->generar([480], ['webp'], forzar: true, recortes: $recortes);
+        self::assertSame(['img/negocio-a-480.webp'], $informe->generadas);
+        self::assertSame([480, 320], $this->medidas('img/negocio-a-480.webp'));
+    }
+
+    #[Test]
+    public function abrirLeeLosRecortesDeSitioYmlYLosAplica(): void
+    {
+        $this->crearFichero(
+            'sitio.yml',
+            "nombre: Prueba\nurl: https://ejemplo.com\nimagenes:\n  anchos: [480]\n  recortes:\n    - donde: \"img/fotos/negocio-*\"\n      proporcion: 3:2\n",
+        );
+        $this->crearFichero('publico/img/fotos/negocio-a.jpg', ImagenGd::jpeg(1000, 1000));
+
+        $informe = GeneradorDeVariantes::abrir(Proyecto::abrir($this->carpetaTemporal()))->generar();
+
+        self::assertSame([], $informe->avisos);
+        self::assertSame([480, 320], $this->medidas('img/fotos/negocio-a-480.webp'));
+    }
+
+    /**
+     * @param list<int>     $anchos
+     * @param list<string>  $formatos
+     * @param list<Recorte> $recortes
+     */
+    private function generar(array $anchos, array $formatos, bool $forzar = false, ?string $originales = null, array $recortes = []): InformeDeVariantes
+    {
+        return (new GeneradorDeVariantes(Proyecto::abrir($this->carpetaTemporal()), new Imagenes($anchos, $formatos, '100vw', $recortes)))
             ->generar($forzar, $originales);
     }
 

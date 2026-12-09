@@ -263,9 +263,10 @@ final class GeneradorDeVariantes
         }
 
         $orientacion = $tipo === IMAGETYPE_JPEG ? OrientacionDeCamara::de($fichero) : 1;
+        $zona = $this->zonaARecortar($tronco, $ancho, $alto, $orientacion);
 
         foreach ($pendientes as [$ruta, $anchoPedido, $formato]) {
-            $imagen = $this->reducir($origen, $ancho, $alto, $anchoPedido, $orientacion, $formato);
+            $imagen = $this->reducir($origen, $zona, $anchoPedido, $orientacion, $formato);
 
             if ($imagen !== null && $this->guardar($imagen, $formato, $this->proyecto->ruta(Proyecto::PUBLICO, $ruta))) {
                 $generadas[] = $ruta;
@@ -282,11 +283,39 @@ final class GeneradorDeVariantes
     }
 
     /**
-     * La imagen reducida al ancho pedido, sin ampliarla nunca, y girada como la cámara. Primero se reduce y
-     * después se gira: girar es copiar la imagen entera.
+     * La parte de la imagen que se conserva, en los píxeles del fichero: toda ella, o el recorte de la regla
+     * de `recortes` que encaja con su tronco. La proporción de la regla es la de la imagen tal como se ve,
+     * ya girada; como el recorte es centrado, en una imagen de lado basta con cambiar el ancho por el alto.
+     *
+     * @return array{int, int, int, int} la esquina de arriba a la izquierda (x, y), el ancho y el alto
      */
-    private function reducir(\GdImage $origen, int $ancho, int $alto, int $anchoPedido, int $orientacion, string $formato): ?\GdImage
+    private function zonaARecortar(string $tronco, int $ancho, int $alto, int $orientacion): array
     {
+        $recorte = $this->imagenes->recorteDe($tronco);
+
+        if ($recorte === null) {
+            return [0, 0, $ancho, $alto];
+        }
+
+        if (OrientacionDeCamara::deLado($orientacion)) {
+            [$izquierda, $arriba, $anchoVisto, $altoVisto] = $recorte->sobre($alto, $ancho);
+
+            return [$arriba, $izquierda, $altoVisto, $anchoVisto];
+        }
+
+        return $recorte->sobre($ancho, $alto);
+    }
+
+    /**
+     * La zona de la imagen que se conserva, reducida al ancho pedido, sin ampliarla nunca, y girada como la
+     * cámara. Primero se reduce y después se gira: girar es copiar la imagen entera.
+     *
+     * @param array{int, int, int, int} $zona la esquina de arriba a la izquierda (x, y), el ancho y el alto,
+     *                                        en los píxeles del fichero
+     */
+    private function reducir(\GdImage $origen, array $zona, int $anchoPedido, int $orientacion, string $formato): ?\GdImage
+    {
+        [$x, $y, $ancho, $alto] = $zona;
         $anchoVisto = OrientacionDeCamara::deLado($orientacion) ? $alto : $ancho;
         $escala = min(1.0, $anchoPedido / $anchoVisto);
         $nuevoAncho = max(1, (int) round($ancho * $escala));
@@ -307,7 +336,7 @@ final class GeneradorDeVariantes
             imagefill($imagen, 0, 0, (int) imagecolorallocatealpha($imagen, 0, 0, 0, 127));
         }
 
-        imagecopyresampled($imagen, $origen, 0, 0, 0, 0, $nuevoAncho, $nuevoAlto, $ancho, $alto);
+        imagecopyresampled($imagen, $origen, 0, 0, $x, $y, $nuevoAncho, $nuevoAlto, $ancho, $alto);
 
         return OrientacionDeCamara::girar($imagen, $orientacion);
     }

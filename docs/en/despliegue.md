@@ -6,7 +6,7 @@
 
 `desplegar` is “deploy”, `simular` “simulate” and `todo` “all”.
 
-It builds the whole project, like `ehundu compilar`, and if there are no errors it publishes it to the destination in the `despliegue` section of `sitio.yml`: a folder, an FTP or SFTP server, or an S3 bucket or one from a compatible service. The fields of each destination and the secrets are in §2 of the format ([`formato.md`](../formato.md), in Spanish).
+It builds the whole project, like `ehundu compilar`, and if there are no errors it publishes it to the destination in the `despliegue` section of `sitio.yml`: a folder, an FTP or SFTP server, or an S3 bucket or one from a compatible service. The fields of each destination and the secrets are in §2 of the format ([`formato.md`](formato.md)).
 
 With `--simular` it says what it would upload and what it would delete, without touching the destination; it does connect, to find out what is there. A `carpeta` destination that does not exist yet is not created. With `--todo` it uploads everything even if it has not changed, which is what is needed if someone has touched the files on the server by hand or if the site has changed address.
 

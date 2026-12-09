@@ -50,10 +50,12 @@ final class Aplicacion
                                       si ha cambiado su url.
           ehundu imagenes [carpeta]   Genera las variantes de ancho de las
                                       imágenes de publico/ que declara la
-                                      sección imagenes de sitio.yml. No rehace
-                                      las que ya existen. Necesita la extensión
-                                      GD de PHP.
-                --forzar              Las rehace todas.
+                                      sección imagenes de sitio.yml, y las
+                                      recorta a una proporción si una regla de
+                                      recortes lo pide. No rehace las que ya
+                                      existen. Necesita la extensión GD de PHP.
+                --forzar              Las rehace todas (hace falta si cambias
+                                      un recorte).
                 --originales=carpeta  Lee las imágenes de esa carpeta del
                                       proyecto, que repite la estructura de
                                       publico/, y escribe allí las variantes.

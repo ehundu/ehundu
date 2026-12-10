@@ -52,10 +52,11 @@ final class Aplicacion
                                       imágenes de publico/ que declara la
                                       sección imagenes de sitio.yml, y las
                                       recorta a una proporción si una regla de
-                                      recortes lo pide. No rehace las que ya
-                                      existen. Necesita la extensión GD de PHP.
+                                      recortes lo pide, con la calidad que diga
+                                      calidad. No rehace las que ya existen.
+                                      Necesita la extensión GD de PHP.
                 --forzar              Las rehace todas (hace falta si cambias
-                                      un recorte).
+                                      un recorte o una calidad).
                 --originales=carpeta  Lee las imágenes de esa carpeta del
                                       proyecto, que repite la estructura de
                                       publico/, y escribe allí las variantes.

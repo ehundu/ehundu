@@ -11,13 +11,14 @@ Ehundu es un generador de sitios estáticos escrito en PHP. Toma una carpeta con
 contenido en Markdown, datos en YAML y plantillas Twig, y produce un sitio web
 de HTML plano que se puede alojar en cualquier servidor.
 
-> **Estado: 1.2.** Estable desde la 1.0. Compila sitios reales, también
+> **Estado: 1.3.** Estable desde la 1.0. Compila sitios reales, también
 > en varios idiomas, los previsualiza y los publica, saca en PDF las páginas
 > que lo piden, genera una página por cada etiqueta, parte una lista larga en
 > páginas con `paginar`, publica las entradas en su fecha y las retira en otra
 > (`publicar` y `publicarHasta`), escribe el `srcset` de las imágenes que ya
-> tienen variantes de ancho (y con `ehundu imagenes` las genera, y las recorta a
-> una proporción si se lo pides, aparte de la compilación), enlaza el CSS y el JavaScript de una página como un
+> tienen variantes de ancho (y con `ehundu imagenes` las genera, las recorta a
+> una proporción y fija la calidad de cada formato si se lo pides, aparte de la
+> compilación), enlaza el CSS y el JavaScript de una página como un
 > fichero con la huella de su contenido en el nombre, reparte la compilación y
 > la subida de un sitio grande en varias llamadas de unos segundos cada una, y
 > recuerda lo que compila entre un proceso y otro para rehacer solo lo que un
@@ -200,7 +201,8 @@ servidor no lo toca nunca. Con `--simular` dice qué haría sin hacerlo.
 `imagenes` de `sitio.yml` las fotos de `publico/` (o de una carpeta de
 originales, con `--originales=carpeta`) y deja los ficheros junto a ellas, sin
 rehacer los que ya existen (`--forzar` los rehace). Si una regla de `recortes`
-de esa sección lo pide, antes las recorta a una proporción (`3:2`, `16:9`…).
+de esa sección lo pide, antes las recorta a una proporción (`3:2`, `16:9`…), y
+la clave `calidad` da otra calidad a cada formato con pérdida (`webp: 85`).
 `ehundu --ayuda` enseña todas las opciones.
 
 ## Qué hace
@@ -231,7 +233,8 @@ de esa sección lo pide, antes las recorta a una proporción (`3:2`, `16:9`…).
   `variantes()`, el atajo `[imagen …]` y las figuras del Markdown escriben el
   `srcset` con el ancho real de cada fichero. El build no las genera, pero
   `ehundu imagenes` sí, como paso aparte y con GD, en WebP, AVIF, JPEG o PNG,
-  y recortadas a una proporción si el sitio lo declara en `recortes`.
+  recortadas a una proporción si el sitio lo declara en `recortes` y con la
+  calidad que diga `calidad`.
 - **Varios idiomas**, con un fichero por idioma en el mismo árbol
   (`contacto.md`, `contacto.eu.md`): cada idioma con su prefijo en la URL, las
   traducciones enlazadas entre sí para los `hreflang` y el selector de
@@ -335,7 +338,7 @@ ilustraciones de Nidel que hay en `marca/`: sus condiciones están en
 
 Ehundu is a static site generator written in PHP, designed to build sites both
 from the command line and from within a web process on ordinary shared PHP
-hosting. The current version is 1.2, stable since 1.0: it builds Markdown
+hosting. The current version is 1.3, stable since 1.0: it builds Markdown
 and Twig sites, multilingual ones included, renders the pages that ask for it
 as PDF (with the optional dompdf), generates one page per tag, publishes
 entries on their date and withdraws them on another (`publicar` and
@@ -347,8 +350,8 @@ links a page's CSS and JavaScript as a file named after a hash of its contents
 so browsers can cache it for a year, converts the formatted text of a field to
 HTML, inline or in blocks, with a `markdown` filter, writes the `srcset` of
 images that already have width variants (`ehundu imagenes` generates them, and
-crops them to an aspect ratio if asked, as a step apart from the build, with
-GD), splits long lists into pages,
+crops them to an aspect ratio and sets the quality of each format if asked, as a
+step apart from the build, with GD), splits long lists into pages,
 previews them with incremental rebuilds, spreads the build and the upload of a
 big site over several calls of a few seconds each (for a web process with a
 time limit), remembers what it built between one process and the next so that

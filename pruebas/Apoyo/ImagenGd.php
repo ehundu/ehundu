@@ -61,6 +61,28 @@ final class ImagenGd
     }
 
     /**
+     * Un JPEG de ruido, siempre el mismo: pesa mucho y su tamaño cambia con la calidad con que se vuelve a escribir,
+     * cosa que un degradado, que comprime casi igual a cualquier calidad, no deja comprobar.
+     */
+    public static function jpegConRuido(int $ancho, int $alto): string
+    {
+        $imagen = imagecreatetruecolor($ancho, $alto);
+        $semilla = 12345;
+
+        for ($y = 0; $y < $alto; $y++) {
+            for ($x = 0; $x < $ancho; $x++) {
+                $semilla = ($semilla * 1103515245 + 12345) & 0x7FFFFFFF;
+                imagesetpixel($imagen, $x, $y, ($semilla >> 8) & 0xFFFFFF);
+            }
+        }
+
+        ob_start();
+        imagejpeg($imagen, null, 95);
+
+        return (string) ob_get_clean();
+    }
+
+    /**
      * Un PNG. Opaco, es de un solo color; con transparencia, rojo en la mitad izquierda y transparente en la
      * derecha.
      */

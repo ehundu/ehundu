@@ -126,7 +126,7 @@ final class ImagenesPrueba extends TestCase
 
         self::assertFalse($imagenes->activa());
         self::assertSame(
-            ['sitio.yml:7: «imagenes» tiene que ser un mapa con «anchos», «formatos», «sizes» y «recortes»; se ignora'],
+            ['sitio.yml:7: «imagenes» tiene que ser un mapa con «anchos», «formatos», «sizes», «recortes» y «calidad»; se ignora'],
             $this->avisos(),
         );
     }
@@ -242,6 +242,145 @@ final class ImagenesPrueba extends TestCase
         self::assertCount(1, $sitio->imagenes->recortes);
         self::assertSame('img/fotos/negocio-*', $sitio->imagenes->recortes[0]->donde);
         self::assertSame([3, 2], [$sitio->imagenes->recortes[0]->ancho, $sitio->imagenes->recortes[0]->alto]);
+    }
+
+    #[Test]
+    public function sinCalidadCadaFormatoUsaLaDeSiempre(): void
+    {
+        $imagenes = Imagenes::leer(['anchos' => [480]], 3, $this->avisos);
+
+        self::assertSame([], $imagenes->calidad);
+        self::assertSame(80, $imagenes->calidadDe('webp'));
+        self::assertSame(55, $imagenes->calidadDe('avif'));
+        self::assertSame(82, $imagenes->calidadDe('jpg'));
+        self::assertSame(82, $imagenes->calidadDe('jpeg'));
+        self::assertSame([], $this->avisos());
+    }
+
+    #[Test]
+    public function seLeeLaCalidadDeCadaFormatoYLosQueFaltanConservanLaSuya(): void
+    {
+        $imagenes = Imagenes::leer(
+            ['anchos' => [480], 'calidad' => ['webp' => 85, 'AVIF' => 60, ' JPEG ' => 90]],
+            3,
+            $this->avisos,
+        );
+
+        self::assertSame(['webp' => 85, 'avif' => 60, 'jpg' => 90], $imagenes->calidad);
+        self::assertSame(85, $imagenes->calidadDe('webp'));
+        self::assertSame(60, $imagenes->calidadDe('avif'));
+        self::assertSame(90, $imagenes->calidadDe('jpg'));
+        self::assertSame(90, $imagenes->calidadDe('jpeg'));
+        self::assertSame([], $this->avisos());
+
+        // Un formato que no está en `formatos` se acepta sin aviso: cambiar esa lista no obliga a tocar la calidad
+        $soloWebp = Imagenes::leer(['anchos' => [480], 'formatos' => ['webp'], 'calidad' => ['avif' => 60]], 3, $this->avisos);
+        self::assertSame(60, $soloWebp->calidadDe('avif'));
+        self::assertSame(80, $soloWebp->calidadDe('webp'));
+        self::assertSame([], $this->avisos());
+
+        // Si están jpg y jpeg, vale el último
+        $los2 = Imagenes::leer(['anchos' => [480], 'calidad' => ['jpg' => 70, 'jpeg' => 75]], 3, $this->avisos);
+        self::assertSame(75, $los2->calidadDe('jpg'));
+        self::assertSame([], $this->avisos());
+    }
+
+    #[Test]
+    public function unaCalidadQueNoValeSeAvisaYEseFormatoUsaLaDeSiempre(): void
+    {
+        $imagenes = Imagenes::leer(
+            ['anchos' => [480], 'calidad' => ['webp' => 101, 'avif' => '60', 'jpg' => 70.5, 'jpeg' => 0]],
+            4,
+            $this->avisos,
+        );
+
+        self::assertSame([], $imagenes->calidad);
+        self::assertSame(80, $imagenes->calidadDe('webp'));
+        self::assertSame(55, $imagenes->calidadDe('avif'));
+        self::assertSame(82, $imagenes->calidadDe('jpg'));
+        self::assertSame(
+            [
+                'sitio.yml:4: «imagenes»: la calidad de «webp» tiene que ser un entero de 1 a 100, y no «101»; se usa 80',
+                'sitio.yml:4: «imagenes»: la calidad de «avif» tiene que ser un entero de 1 a 100, y no «60»; se usa 55',
+                'sitio.yml:4: «imagenes»: la calidad de «jpg» tiene que ser un entero de 1 a 100, y no «70.5»; se usa 82',
+                'sitio.yml:4: «imagenes»: la calidad de «jpg» tiene que ser un entero de 1 a 100, y no «0»; se usa 82',
+            ],
+            $this->avisos(),
+        );
+    }
+
+    #[Test]
+    public function unaEntradaQueNoEsDeUnFormatoConPerdidaSeAvisaYLasDemasSiguenValiendo(): void
+    {
+        $imagenes = Imagenes::leer(
+            ['anchos' => [480], 'calidad' => ['png' => 9, 'gif' => 50, 'webp' => 85, 3 => 40]],
+            6,
+            $this->avisos,
+        );
+
+        self::assertSame(['webp' => 85], $imagenes->calidad);
+        self::assertSame(
+            [
+                'sitio.yml:6: «imagenes»: «calidad» no admite «png», que se escribe sin pérdida y no tiene calidad; se ignora',
+                'sitio.yml:6: «imagenes»: «calidad» no admite «gif» (valen webp, avif, jpg y jpeg); se ignora',
+                'sitio.yml:6: «imagenes»: «calidad» no admite «3» (valen webp, avif, jpg y jpeg); se ignora',
+            ],
+            $this->avisos(),
+        );
+    }
+
+    #[Test]
+    public function unaCalidadQueNoEsUnMapaSeIgnoraYLaSeccionSigueValiendo(): void
+    {
+        foreach ([80, [80, 60], 'alta'] as $calidad) {
+            $avisos = new Avisos();
+            $imagenes = Imagenes::leer(['anchos' => [480], 'calidad' => $calidad], 5, $avisos);
+
+            self::assertTrue($imagenes->activa());
+            self::assertSame([], $imagenes->calidad);
+            self::assertSame(
+                ['sitio.yml:5: «imagenes»: «calidad» tiene que ser un mapa con la calidad de cada formato (webp, avif, jpg), por ejemplo {webp: 85}, porque un mismo número no vale para todos; se ignora'],
+                array_map(strval(...), $avisos->todos()),
+            );
+        }
+
+        // Vacía no es un error: es lo mismo que no ponerla
+        $vacia = Imagenes::leer(['anchos' => [480], 'calidad' => []], 5, $this->avisos);
+        self::assertSame([], $vacia->calidad);
+        self::assertSame([], $this->avisos());
+    }
+
+    #[Test]
+    public function sinAnchosLaCalidadSeIgnoraConLaSeccion(): void
+    {
+        $imagenes = Imagenes::leer(['calidad' => ['webp' => 85]], 3, $this->avisos);
+
+        self::assertFalse($imagenes->activa());
+        self::assertSame([], $imagenes->calidad);
+    }
+
+    #[Test]
+    public function elPngNoTieneCalidad(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        (new Imagenes([480]))->calidadDe('png');
+    }
+
+    #[Test]
+    public function elLectorLeeLaCalidadDeSitioYmlTalComoSeEscribeEnElContrato(): void
+    {
+        $this->crearFichero(
+            'sitio.yml',
+            "nombre: Prueba\nurl: https://ejemplo.com\nimagenes:\n  anchos: [480, 960]\n  formatos: [avif, webp]\n  calidad:\n    webp: 85\n    avif: 60\n",
+        );
+
+        $avisos = new Avisos();
+        $sitio = (new Lector())->leerSitio(Proyecto::abrir($this->carpetaTemporal()), $avisos);
+
+        self::assertSame([], $avisos->todos());
+        self::assertSame(['webp' => 85, 'avif' => 60], $sitio->imagenes->calidad);
+        self::assertSame(82, $sitio->imagenes->calidadDe('jpg'));
     }
 
     #[Test]

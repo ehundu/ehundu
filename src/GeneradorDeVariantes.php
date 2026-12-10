@@ -25,9 +25,6 @@ final class GeneradorDeVariantes
     /** Las imágenes de las que se sacan variantes; un GIF puede estar animado, y de un SVG no hay. */
     private const array ENTRADAS = ['jpg', 'jpeg', 'png', 'webp'];
 
-    /** La calidad con que se escribe cada formato con pérdida (formato §9.2). */
-    private const array CALIDAD = ['webp' => 80, 'avif' => 55, 'jpg' => 82, 'jpeg' => 82];
-
     private const int VELOCIDAD_DE_AVIF = 6;
 
     private readonly Avisos $avisos;
@@ -426,10 +423,10 @@ final class GeneradorDeVariantes
         }
 
         $escrito = match ($formato) {
-            'webp' => @imagewebp($imagen, $parcial, self::CALIDAD['webp']),
-            'avif' => @imageavif($imagen, $parcial, self::CALIDAD['avif'], self::VELOCIDAD_DE_AVIF),
+            'webp' => @imagewebp($imagen, $parcial, $this->imagenes->calidadDe('webp')),
+            'avif' => @imageavif($imagen, $parcial, $this->imagenes->calidadDe('avif'), self::VELOCIDAD_DE_AVIF),
             'png' => @imagepng($imagen, $parcial, 9),
-            default => @imagejpeg($imagen, $parcial, self::CALIDAD['jpg']),
+            default => @imagejpeg($imagen, $parcial, $this->imagenes->calidadDe('jpg')),
         };
 
         if (!$escrito || !is_file($parcial) || filesize($parcial) === 0 || !@rename($parcial, $ruta)) {

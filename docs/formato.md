@@ -227,6 +227,9 @@ busca, con el nombre `<tronco>-<ancho>.<formato>`, en `publico/`, y
       recortes:
         - donde: "img/fotos/negocio-*"
           proporcion: 3:2
+      calidad:
+        webp: 85
+        avif: 60
 
 Sin ella, las imágenes salen sin `srcset`. Con ella:
 
@@ -259,6 +262,19 @@ Sin ella, las imágenes salen sin `srcset`. Con ella:
   no vale (sin una de las claves, con un `donde` que acaba en la extensión de
   una imagen, con una `proporcion` que no es `ancho:alto`) se avisa y se
   ignora, y una clave que no es de las dos se avisa y se ignora.
+- `calidad` es la calidad con que `ehundu imagenes` (§9.2) escribe los
+  formatos con pérdida: un mapa con una entrada por formato, `webp`, `avif` y
+  `jpg` (`jpeg` es lo mismo; si están los dos, vale el último). Cada valor es un
+  entero de 1 a 100, y los formatos que no se nombran conservan la calidad de
+  siempre: WebP 80, AVIF 55 y JPEG 82. No es un solo número para todos porque
+  no son comparables: un AVIF de 55 se ve como un WebP de 80. El PNG no tiene
+  calidad, porque se escribe sin pérdida. El build no la mira. Un valor que no
+  es un entero de 1 a 100 se avisa y ese formato usa la de siempre; una clave
+  que no es uno de esos formatos, `png` incluido, se avisa y se ignora, y una
+  `calidad` que no es un mapa se avisa y se ignora entera. Un formato que no
+  está en `formatos` se acepta sin aviso, para que cambiar esa lista no obligue
+  a tocar la calidad. Cambiarla no rehace las variantes que ya existen: hace
+  falta `--forzar` (§9.2).
 
 El tronco de una imagen es su ruta sin la extensión: el de `img/foto.jpg` es
 `img/foto`, y sus variantes son `img/foto-480.avif`, `img/foto-480.webp`,
@@ -1577,8 +1593,10 @@ cada fichero que falta, y generar a medias sería peor.
   cámara y no copia ningún dato más que los píxeles: ni la ubicación de una foto
   de móvil ni el perfil de color (casi siempre sRGB). La transparencia se conserva
   en AVIF, WebP y PNG; en JPEG, la imagen sale sobre blanco.
-- **La calidad no se configura:** WebP 80, AVIF 55 y JPEG 82 (progresivo); el
-  PNG, sin pérdida y con la mayor compresión.
+- **La calidad.** Por defecto, WebP 80, AVIF 55 y JPEG 82 (progresivo); el PNG,
+  sin pérdida y con la mayor compresión. La clave `calidad` de `imagenes` (§2)
+  da otra a cada formato con pérdida; cambiarla no rehace lo que ya existe, y
+  hace falta `--forzar`.
 - **Lo que ya existe no se rehace.** Una variante que está en `publico/` se deja
   como está, sea cual sea su fecha; `--forzar` las rehace todas, por ejemplo tras
   cambiar la imagen original o una regla de `recortes`. No se decide por fechas
@@ -1901,8 +1919,7 @@ vez de tener que entender todos los 1.x (decisión 139).
 
 Catálogo de componentes con parámetros y consultas, tokens de estilo por sitio,
 procesadores sobre el HTML ya generado, pasos posteriores al build y búsqueda.
-De las imágenes queda la calidad configurable (decisiones 153 y 154), y del
-recorte, el punto de interés que no sea el centro. El motor retoca el HTML ya
+Del recorte de las imágenes queda el punto de interés que no sea el centro. El motor retoca el HTML ya
 maquetado en dos casos, y solo en esos: la etiqueta `generator` (§2, decisión
 127) y las direcciones completas de las entradas del feed (§10.2). El PDF de una
 página (§10.3) no
@@ -3379,3 +3396,27 @@ si hace falta, la anterior lleva una nota entre paréntesis.
     cambia la salida de quien tuviera ese fallo, y de ningún sitio de los de
     prueba, ninguno de los cuales escribía una salida que no es HTML con un
     `</head>` en su texto.
+157. **Cerrada.** La sección `imagenes` (§2) admite `calidad`: un mapa con la
+    calidad de cada formato con pérdida, `webp`, `avif` y `jpg` (`jpeg` es lo
+    mismo), con un entero de 1 a 100; lo que no se nombra conserva la de
+    siempre (WebP 80, AVIF 55, JPEG 82). La lee `ehundu imagenes` y también
+    `GeneradorDeVariantes::generarDe` (155), así que un editor que genera las
+    variantes de una imagen subida la tiene sin más; el build no la mira. Salió
+    de que el programa con que un sitio hacía antes sus variantes escribía el
+    WebP a 82 y la orden lo hace a 80: con los mismos píxeles, ficheros un 7,7 %
+    más ligeros, una diferencia que el sitio no podía fijar (153 y 154 la
+    dejaron para cuando alguien la pidiera). Es una calidad por formato y no un
+    número para todos porque no son comparables: un AVIF de 55 se ve como un
+    WebP de 80, y un número común habría hinchado el AVIF o empeorado el WebP.
+    Se descartaron unos niveles con nombre (alta, media, baja), que son una
+    tabla arbitraria que habría que documentar y que no deja afinar un punto a
+    quien mide lo que pesa, y una calidad dentro de cada regla de `recortes`
+    (cabeceras con una y tarjetas con otra), que es una clave más y nadie la ha
+    pedido; podrá llegar después sin romper nada, como el `foco` del recorte. Un
+    valor que no vale se avisa y ese formato usa la de siempre, como el resto de
+    la sección: no detiene la compilación. El PNG no tiene calidad, porque se
+    escribe sin pérdida, y se avisa. Cambiarla no rehace las variantes que ya
+    existen, como cambiar una regla de `recortes`: hace falta `--forzar`,
+    porque rehacerlas sin que se pida cambia bytes y llena de ruido el control
+    de versiones (153). Es crecer (§12, regla 5): sin la clave nada cambia, y
+    no choca con ningún campo ni nombre reservado.

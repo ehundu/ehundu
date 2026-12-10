@@ -454,6 +454,89 @@ final class GeneradorDeVariantesPrueba extends TestCase
     }
 
     #[Test]
+    public function laCalidadDelSitioSeUsaAlEscribirCadaFormato(): void
+    {
+        $this->crearFichero('publico/img/foto.jpg', ImagenGd::jpegConRuido(300, 300));
+
+        $this->generar([300], ['webp', 'jpg']);
+        $webpDeSiempre = $this->peso('img/foto-300.webp');
+        $jpgDeSiempre = $this->peso('img/foto-300.jpg');
+
+        $this->generar([300], ['webp', 'jpg'], forzar: true, calidad: ['webp' => 20, 'jpg' => 20]);
+        self::assertLessThan($webpDeSiempre, $this->peso('img/foto-300.webp'));
+        self::assertLessThan($jpgDeSiempre, $this->peso('img/foto-300.jpg'));
+
+        // Los formatos que la regla no nombra conservan la de siempre: los mismos bytes
+        $this->generar([300], ['webp', 'jpg'], forzar: true, calidad: ['webp' => 20]);
+        self::assertLessThan($webpDeSiempre, $this->peso('img/foto-300.webp'));
+        self::assertSame($jpgDeSiempre, $this->peso('img/foto-300.jpg'));
+
+        // Y con más calidad, más peso
+        $this->generar([300], ['webp'], forzar: true, calidad: ['webp' => 95]);
+        self::assertGreaterThan($webpDeSiempre, $this->peso('img/foto-300.webp'));
+    }
+
+    #[Test]
+    public function tambienEscribeAvifConLaCalidadDelSitio(): void
+    {
+        if (!ImagenGd::sabeAvif()) {
+            self::markTestSkipped('Esta instalación de GD no escribe AVIF');
+        }
+
+        $this->crearFichero('publico/img/foto.jpg', ImagenGd::jpegConRuido(200, 200));
+
+        $this->generar([200], ['avif']);
+        $deSiempre = $this->peso('img/foto-200.avif');
+
+        $this->generar([200], ['avif'], forzar: true, calidad: ['avif' => 20]);
+        self::assertLessThan($deSiempre, $this->peso('img/foto-200.avif'));
+    }
+
+    #[Test]
+    public function cambiarLaCalidadNoRehaceLoQueYaExisteSalvoConForzar(): void
+    {
+        $this->crearFichero('publico/img/foto.jpg', ImagenGd::jpegConRuido(300, 300));
+
+        $this->generar([300], ['webp']);
+        $deSiempre = $this->peso('img/foto-300.webp');
+
+        $informe = $this->generar([300], ['webp'], calidad: ['webp' => 20]);
+        self::assertSame([], $informe->generadas);
+        self::assertSame($deSiempre, $this->peso('img/foto-300.webp'));
+
+        $informe = $this->generar([300], ['webp'], forzar: true, calidad: ['webp' => 20]);
+        self::assertSame(['img/foto-300.webp'], $informe->generadas);
+        self::assertLessThan($deSiempre, $this->peso('img/foto-300.webp'));
+    }
+
+    #[Test]
+    public function abrirLeeLaCalidadDeSitioYmlYLaAplica(): void
+    {
+        $this->crearFichero('publico/img/foto.jpg', ImagenGd::jpegConRuido(300, 300));
+        $this->generar([300], ['webp']);
+        $deSiempre = $this->peso('img/foto-300.webp');
+
+        $this->crearFichero('sitio.yml', "nombre: Prueba\nurl: https://ejemplo.com\nimagenes:\n  anchos: [300]\n  calidad:\n    webp: 20\n");
+        $informe = GeneradorDeVariantes::abrir(Proyecto::abrir($this->carpetaTemporal()))->generar(true);
+
+        self::assertSame([], $informe->avisos);
+        self::assertLessThan($deSiempre, $this->peso('img/foto-300.webp'));
+    }
+
+    #[Test]
+    public function generarDeUsaLaCalidadDelSitio(): void
+    {
+        $this->crearFichero('publico/img/foto.jpg', ImagenGd::jpegConRuido(300, 300));
+        $this->generar([300], ['webp']);
+        $deSiempre = $this->peso('img/foto-300.webp');
+
+        $generador = $this->abrir("imagenes:\n  anchos: [300]\n  calidad:\n    webp: 20\n");
+        $generador->generarDe('img/foto.jpg', true);
+
+        self::assertLessThan($deSiempre, $this->peso('img/foto-300.webp'));
+    }
+
+    #[Test]
     public function abrirLeeLosRecortesDeSitioYmlYLosAplica(): void
     {
         $this->crearFichero(
@@ -596,11 +679,23 @@ final class GeneradorDeVariantesPrueba extends TestCase
      * @param list<int>     $anchos
      * @param list<string>  $formatos
      * @param list<Recorte> $recortes
+     * @param array<string, int> $calidad
      */
-    private function generar(array $anchos, array $formatos, bool $forzar = false, ?string $originales = null, array $recortes = []): InformeDeVariantes
+    private function generar(array $anchos, array $formatos, bool $forzar = false, ?string $originales = null, array $recortes = [], array $calidad = []): InformeDeVariantes
     {
-        return (new GeneradorDeVariantes(Proyecto::abrir($this->carpetaTemporal()), new Imagenes($anchos, $formatos, '100vw', $recortes)))
+        return (new GeneradorDeVariantes(Proyecto::abrir($this->carpetaTemporal()), new Imagenes($anchos, $formatos, '100vw', $recortes, $calidad)))
             ->generar($forzar, $originales);
+    }
+
+    /**
+     * @return int lo que pesa un fichero de `publico/`, en bytes
+     */
+    private function peso(string $ruta): int
+    {
+        $peso = filesize($this->carpetaTemporal() . "/publico/{$ruta}");
+        self::assertNotFalse($peso, "publico/{$ruta} no existe");
+
+        return $peso;
     }
 
     /**

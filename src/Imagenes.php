@@ -8,7 +8,7 @@ namespace Ehundu;
  * La sección `imagenes` de `sitio.yml` (formato §2): los anchos y los formatos
  * en que otra herramienta deja las variantes de cada imagen de `publico/`, y el
  * `sizes` que llevan las del atajo `imagen` y las figuras del Markdown (§7.3, §8),
- * y las reglas de `recortes`, que solo lee `ehundu imagenes` (§9.2).
+ * y las reglas de `recortes` y la `calidad` de cada formato, que solo lee `ehundu imagenes` (§9.2).
  *
  * El motor no genera ninguna variante al compilar: las busca (`Variantes`). Sin la
  * sección, o sin ningún ancho válido, las imágenes salen como siempre.
@@ -31,7 +31,13 @@ final readonly class Imagenes
 
     public const array FORMATOS_POR_DEFECTO = ['webp'];
 
-    private const array CAMPOS = ['anchos', 'formatos', 'sizes', 'recortes'];
+    /**
+     * La calidad con que `ehundu imagenes` escribe cada formato con pérdida si el sitio no dice otra (formato §2 y §9.2).
+     * No son comparables entre formatos: un AVIF de 55 se ve como un WebP de 80. `jpeg` es `jpg`, y el PNG no tiene calidad.
+     */
+    public const array CALIDAD_POR_DEFECTO = ['webp' => 80, 'avif' => 55, 'jpg' => 82];
+
+    private const array CAMPOS = ['anchos', 'formatos', 'sizes', 'recortes', 'calidad'];
 
     private const array CAMPOS_DE_UN_RECORTE = ['donde', 'proporcion'];
 
@@ -40,13 +46,31 @@ final readonly class Imagenes
      * @param list<string>  $formatos de más a menos preferido; el último es el de reserva
      * @param string        $sizes    el de las imágenes del atajo y de las figuras si no dicen otro
      * @param list<Recorte> $recortes las reglas de recorte de `ehundu imagenes`, en el orden en que se escribieron
+     * @param array<string, int> $calidad la calidad que el sitio da a algunos formatos (`webp`, `avif`, `jpg`); los
+     *                                    que no están usan `CALIDAD_POR_DEFECTO`
      */
     public function __construct(
         public array $anchos = [],
         public array $formatos = self::FORMATOS_POR_DEFECTO,
         public string $sizes = self::SIZES_POR_DEFECTO,
         public array $recortes = [],
+        public array $calidad = [],
     ) {
+    }
+
+    /**
+     * La calidad con que se escribe un formato con pérdida: la que dice el sitio o, si no dice ninguna, la de por
+     * defecto. `jpeg` es `jpg`.
+     *
+     * @throws \InvalidArgumentException si el formato no tiene calidad (el PNG se escribe sin pérdida)
+     */
+    public function calidadDe(string $formato): int
+    {
+        $formato = $formato === 'jpeg' ? 'jpg' : $formato;
+
+        return $this->calidad[$formato]
+            ?? self::CALIDAD_POR_DEFECTO[$formato]
+            ?? throw new \InvalidArgumentException("El formato «{$formato}» no tiene calidad");
     }
 
     /**
@@ -95,7 +119,7 @@ final readonly class Imagenes
         $fichero = Proyecto::SITIO;
 
         if (!is_array($valor) || ($valor !== [] && array_is_list($valor))) {
-            $avisos->registrar('«imagenes» tiene que ser un mapa con «anchos», «formatos», «sizes» y «recortes»; se ignora', $fichero, $linea);
+            $avisos->registrar('«imagenes» tiene que ser un mapa con «anchos», «formatos», «sizes», «recortes» y «calidad»; se ignora', $fichero, $linea);
 
             return new self();
         }
@@ -117,7 +141,59 @@ final readonly class Imagenes
             self::leerFormatos($valor['formatos'] ?? null, $linea, $avisos),
             self::leerSizes($valor['sizes'] ?? null, $linea, $avisos),
             self::leerRecortes($valor['recortes'] ?? null, $linea, $avisos),
+            self::leerCalidad($valor['calidad'] ?? null, $linea, $avisos),
         );
+    }
+
+    /**
+     * La `calidad` de cada formato con pérdida. Una entrada que no vale se avisa y se ignora (ese formato usa la de por
+     * defecto); las demás siguen valiendo. Si `jpg` y `jpeg` están las dos, vale la última.
+     *
+     * @return array<string, int> con las claves `webp`, `avif` y `jpg`
+     */
+    private static function leerCalidad(mixed $valor, ?int $linea, Avisos $avisos): array
+    {
+        if ($valor === null || $valor === []) {
+            return [];
+        }
+
+        $fichero = Proyecto::SITIO;
+
+        if (!is_array($valor) || array_is_list($valor)) {
+            $avisos->registrar('«imagenes»: «calidad» tiene que ser un mapa con la calidad de cada formato (webp, avif, jpg), por ejemplo {webp: 85}, porque un mismo número no vale para todos; se ignora', $fichero, $linea);
+
+            return [];
+        }
+
+        $calidad = [];
+
+        foreach ($valor as $clave => $numero) {
+            $formato = strtolower(trim((string) $clave));
+            $formato = $formato === 'jpeg' ? 'jpg' : $formato;
+
+            if ($formato === 'png') {
+                $avisos->registrar('«imagenes»: «calidad» no admite «png», que se escribe sin pérdida y no tiene calidad; se ignora', $fichero, $linea);
+
+                continue;
+            }
+
+            if (!isset(self::CALIDAD_POR_DEFECTO[$formato])) {
+                $avisos->registrar("«imagenes»: «calidad» no admite «{$clave}» (valen webp, avif, jpg y jpeg); se ignora", $fichero, $linea);
+
+                continue;
+            }
+
+            if (!is_int($numero) || $numero < 1 || $numero > 100) {
+                $texto = is_scalar($numero) ? (string) $numero : get_debug_type($numero);
+                $avisos->registrar("«imagenes»: la calidad de «{$formato}» tiene que ser un entero de 1 a 100, y no «{$texto}»; se usa " . self::CALIDAD_POR_DEFECTO[$formato], $fichero, $linea);
+
+                continue;
+            }
+
+            $calidad[$formato] = $numero;
+        }
+
+        return $calidad;
     }
 
     /**

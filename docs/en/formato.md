@@ -230,6 +230,9 @@ format), in `publico/`, and `ehundu imagenes` (§9.2) generates them.
       recortes:
         - donde: "img/fotos/negocio-*"
           proporcion: 3:2
+      calidad:
+        webp: 85
+        avif: 60
 
 Without it, images come out without `srcset`. With it:
 
@@ -263,6 +266,19 @@ Without it, images come out without `srcset`. With it:
   keys, with a `donde` that ends in the extension of an image, with a
   `proporcion` that is not `ancho:alto`) is warned about and ignored, and so is a
   key that is neither of the two.
+- `calidad` (“quality”) is the quality with which `ehundu imagenes` (§9.2) writes
+  the lossy formats: a map with one entry per format, `webp`, `avif` and `jpg`
+  (`jpeg` is the same; if both are there, the last one counts). Each value is an
+  integer from 1 to 100, and the formats that are not named keep the usual quality:
+  WebP 80, AVIF 55 and JPEG 82. It is not one number for all of them because they
+  are not comparable: an AVIF at 55 looks like a WebP at 80. PNG has no quality,
+  because it is written losslessly. The build does not look at it. A value that is
+  not an integer from 1 to 100 is warned about and that format uses the usual one;
+  a key that is not one of those formats, `png` included, is warned about and
+  ignored, and a `calidad` that is not a map is warned about and ignored as a whole.
+  A format that is not in `formatos` is accepted without a warning, so that changing
+  that list does not force you to touch the quality. Changing it does not redo the
+  variants that already exist: `--forzar` is needed (§9.2).
 
 The stem of an image is its path without the extension: that of `img/foto.jpg` is
 `img/foto`, and its variants are `img/foto-480.avif`, `img/foto-480.webp`,
@@ -1588,8 +1604,10 @@ GD cannot write, the command stops with an error that says so and writes nothing
   camera recorded and copies no data other than the pixels: neither the location of a
   phone photo nor the colour profile (almost always sRGB). Transparency is kept in AVIF,
   WebP and PNG; in JPEG, the image comes out on white.
-- **Quality is not configurable:** WebP 80, AVIF 55 and JPEG 82 (progressive); PNG,
-  lossless and with the greatest compression.
+- **Quality.** By default, WebP 80, AVIF 55 and JPEG 82 (progressive); PNG,
+  lossless and with the greatest compression. The `calidad` key of `imagenes` (§2)
+  gives each lossy format another one; changing it does not redo what already
+  exists, and `--forzar` is needed.
 - **What already exists is not redone.** A variant that is in `publico/` is left as it
   is, whatever its date; `--forzar` (“force”) redoes them all, for example after changing the
   original image or a rule of `recortes`. It is not decided by dates because in a Git clone all of them have the
@@ -1912,8 +1930,7 @@ instead of having to understand all of 1.x (decision 139).
 
 Component catalogue with parameters and queries, style tokens per site,
 processors over the already generated HTML, steps after the build, and search.
-Of images, what remains is configurable quality (decisions 153 and 154) and, of
-cropping, a point of interest other than the centre. The engine touches up the already laid-out HTML in two cases, and
+Of the cropping of images, what remains is a point of interest other than the centre. The engine touches up the already laid-out HTML in two cases, and
 only those: the `generator` tag (§2, decision 127) and the full addresses of the
 feed entries (§10.2). The PDF of a page (§10.3) is not a processor over the
 already generated HTML: it is one more output of the page, with its own template,
